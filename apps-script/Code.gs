@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.7.0 · 18/11/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.8.0 · 04/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -69,6 +69,7 @@ function onOpen() {
     .addItem('Cài đặt / cập nhật Thiệp chúc mừng (I013)', 'caiDatThiep')
     .addItem('Cài đặt QR thu học phí (I014) + gửi thông báo', 'caiDatQRHocPhi')
     .addItem('Cài đặt / cập nhật Đặt xe công tác (I015, I016, I017)', 'caiDatDatXe')
+    .addItem('Cài đặt Tra cứu hóa đơn (I018) + gửi thông báo', 'caiDatTraCuuHoaDon')
     .addItem('Mở Thiệp chúc mừng cho tất cả cán bộ + gửi thông báo', 'moThiepChoTatCa')
     .addItem('Mở dịp thiệp mới + gửi thông báo', 'moDipThiepMoi')
     .addItem('Gửi thử thông báo popup cho tôi…', 'tbGuiThu')
@@ -421,6 +422,8 @@ function doPost(e) {
       case 'dx_tx_dongy': return json_(apiDxTxDongY_(body));
       case 'dx_tx':      return json_(apiDxTx_(body));
       case 'dx_vitri':   return json_(apiDxViTri_(body));
+      case 'hd_cfg':     return json_(apiHdCfg_(body));
+      case 'hd_log':     return json_(apiHdLog_(body));
       default:       return json_({ error: 'bad_request' });
     }
   } catch (err) {
@@ -4591,7 +4594,7 @@ function apiDxBcPdf_(b) {
   const g = dxGuard_(b, DX_APP_DP); if (g.error) return g;
   const { cfg } = g, trips = dxRows_(dxSheet_()), today = dxNow_().slice(0, 10), thangs = dxThangs_(trips, today);
   const thang = thangs.includes(String(b.thang || '')) ? String(b.thang) : today.slice(0, 7), d = dxBaoCao_(trips, thang);
-  const e = taEsc;
+  const e = taEsc, n1 = v => String(dxR1_(v)).replace('.', ','), nn = v => fmt_(Math.round(v));
   const kmS = v => { const r = dxR1_(v), p = String(Math.floor(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'), dec = Math.round((r - Math.floor(r)) * 10); return dec ? p + ',' + dec : p; };
   const td = 'border:1px solid #9fb3c4;padding:4px 6px;font-size:10.5px', th = td + ';background:#DEEAF6;font-weight:bold;text-align:center';
   const bang = (tieuDe, rows) => '<h3 style="font-size:13px;color:#005993;margin:14px 0 6px">' + tieuDe + '</h3><table style="border-collapse:collapse;width:100%"><tr><th style="' + th + '">Tên</th><th style="' + th + '">Số chuyến</th><th style="' + th + '">Số người</th><th style="' + th + '">Km</th><th style="' + th + '">Trong đó km ước tính</th></tr>' +
@@ -4607,11 +4610,12 @@ function apiDxBcPdf_(b) {
     bang('1. Theo xe', d.theoXe) + bang('2. Theo tài xế', d.theoTx) + bang('3. Theo đơn vị đặt xe', d.theoDv) +
     '<h3 style="font-size:13px;color:#005993;margin:14px 0 6px">4. Danh sách chuyến</h3><table style="border-collapse:collapse;width:100%"><tr>' +
     ['STT', 'Ngày', 'Giờ đi – về', 'Đơn vị / người đặt', 'Điểm đến', 'Người', 'Xe', 'Tài xế', 'Km'].map(h => '<th style="' + th + '">' + h + '</th>').join('') + '</tr>' +
-    (d.ds.length ? d.ds.map((r, i) => '<tr><td style="' + td + ';text-align:center">' + (i + 1) + '</td><td style="' + td + '">' + sctDmy_(r.ngay) + '</td><td style="' + td + ';white-space:nowrap">' + r.gioDi + ' – ' + (r.ngayVe !== r.ngay ? dxDm_(r.ngayVe) + ' ' : '') + r.gioVe + '</td>' +
+    (d.ds.length ? d.ds.map((r, i) => '<tr><td style="' + td + ';text-align:center">' + (i + 1) + '</td><td style="' + td + '">' + sctDmy_(r.ngay) + '</td><td style="' + td + ';white-space:nowrap">' + r.gioDi + ' – ' + (r.ngayVe !== r.ngay ? dxDm_(r.ngayVe + ' ') + ' ' : '') + r.gioVe + '</td>' +
       '<td style="' + td + '">' + e(r.pb) + '<br>' + e(r.ten) + '</td><td style="' + td + '">' + e(r.den) + '</td><td style="' + td + ';text-align:right">' + r.soNguoi + '</td><td style="' + td + '">' + e(r.xe) + '</td><td style="' + td + '">' + e(r.tx) + '</td>' +
       '<td style="' + td + ';text-align:right">' + kmS(r.km) + (/thay/i.test(r.xongBoi) ? '*' : '') + '</td></tr>').join('') : '<tr><td colspan="9" style="' + td + ';text-align:center">Không có chuyến hoàn thành</td></tr>') + '</table>' +
     '<p style="font-size:10px;color:#555">Km đo theo định vị điện thoại tài xế trong lúc chạy chuyến; đoạn mất tín hiệu tính theo đường thẳng × hệ số. (*) TCTH hoàn thành thay, km do TCTH nhập.</p>' +
     '<table style="width:100%;margin-top:18px;font-size:12px"><tr><td></td><td style="text-align:center;width:45%"><b>NGƯỜI LẬP</b><br><br><br><br></td></tr></table></body></html>';
+  void n1; void nn;
   const pdf = Utilities.newBlob(html, 'text/html', 'bc.html').getAs('application/pdf');
   return { ok: true, name: 'Bao_cao_su_dung_xe_' + m + '-' + y + '.pdf', pdf: Utilities.base64Encode(pdf.getBytes()) };
 }
@@ -4791,4 +4795,51 @@ function dxDonViTri() {
   const ct = dxSheet_(f), rows = dxRows_(ct).filter(x => (x.cuoi || x.dau) && !DX_ACTIVE.includes(x.tt) && dxMs_(x.ktLuc || x.ve) < han);
   rows.forEach(x => ct.getRange(x.row, DC.DIEM_CUOI + 1, 1, 2).setValues([['', '']]));
   if (xoa || rows.length) log_('', 'Hệ thống', 'Xóa vị trí xe quá hạn', DX_APP_DP, xoa + ' dòng vị trí, ' + rows.length + ' chuyến', '');
+}
+
+/* =====================================================================
+ * PHẦN 15 – TRA CỨU HÓA ĐƠN (I018) – nhóm Thanh toán – Kế toán – v2.8.0
+ * Hóa đơn PDF/XML và ảnh kết quả chỉ xử lý trên điện thoại cán bộ, KHÔNG gửi lên máy chủ.
+ * Máy chủ chỉ cấp tham số (sheet HD_CauHinh) và ghi nhật ký số hóa đơn đã xuất hồ sơ.
+ * ===================================================================== */
+const HD_APP = 'I018', HD_SH = 'HD_CauHinh';
+const HD_CAUHINH_BAN_DAU = [
+  ['MST_CHI_NHANH', '0100111948-101', 'MST người mua phải có trên hóa đơn (của Chi nhánh). Nhiều MST cách nhau dấu phẩy. Hóa đơn ghi MST khác sẽ bị cảnh báo đỏ.'],
+  ['LINK_TRA_CUU_HOA_DON', 'https://hoadondientu.gdt.gov.vn/', 'Trang tra cứu hóa đơn của Cục Thuế (nút "Mở trang tra cứu hóa đơn")'],
+  ['LINK_TRA_CUU_MST', 'http://tracuunnt.gdt.gov.vn/tcnnt/mstdn.jsp', 'Trang tra cứu thông tin người nộp thuế (nút "Mở trang tra cứu MST")'],
+  ['SO_HOA_DON_TOI_DA', '50', 'Số hóa đơn tối đa trong một lô']];
+function caiDatTraCuuHoaDon() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive(), out = [];
+  let sh = ss.getSheetByName(HD_SH);
+  if (!sh) { sh = ss.insertSheet(HD_SH); sh.getRange(1, 1, 1, 3).setValues([['Tham số', 'Giá trị', 'Ý nghĩa']]); sh.getRange('B2:B').setNumberFormat('@');
+    sh.setFrozenRows(1); sh.getRange(1, 1, 1, 3).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993'); [190, 380, 640].forEach((w, i) => sh.setColumnWidth(i + 1, w)); out.push('tạo sheet ' + HD_SH); }
+  const keys = sh.getDataRange().getValues().map(r => String(r[0]).trim());
+  HD_CAUHINH_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { sh.appendRow(r); out.push('thêm ' + r[0]); } });
+  sh.getRange('C:C').setWrap(true);
+  const moi = dangKyUngDung_(HD_APP, 'Tra cứu hóa đơn', 'Đọc hóa đơn PDF/XML theo lô, chạm để chép khi tra cứu trên trang Thuế, gắn ảnh kết quả, xuất hồ sơ zip', Object.keys(rolePerms_()));
+  const ud = ss.getSheetByName(SH.UNGDUNG), v = ud.getRange(2, 1, Math.max(ud.getLastRow() - 1, 1), 5).getValues(), i = v.findIndex(r => String(r[0]).trim() === HD_APP);
+  if (i >= 0) ud.getRange(i + 2, 4, 1, 2).setValues([[true, true]]);            // đang dùng + mở cho tất cả cán bộ
+  lamMoiBoNhoDem(true);
+  const msg = (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : '') + (moi ? 'Đã đăng ký I018 – Tra cứu hóa đơn, mở cho tất cả cán bộ.\n' : 'I018 đã có, giữ nguyên và mở cho tất cả cán bộ.\n') +
+    'Kiểm tra MST_CHI_NHANH ở sheet ' + HD_SH + '. Nhớ Triển khai → Phiên bản mới và cập nhật GitHub (có thư mục lib/pdfjs).';
+  if (ui.alert('Tra cứu hóa đơn (I018)', msg + '\n\nGửi thông báo popup "Ứng dụng mới: Tra cứu hóa đơn" đến tất cả cán bộ đang hoạt động?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const users = Object.values(loadData_().users).filter(u => u.tt === TT.ON);
+  const n = tbGui_(users.map(u => u.id), { app: HD_APP, view: 'tra-cuu-hd', tieuDe: 'Ứng dụng mới: Tra cứu hóa đơn',
+    noiDung: 'Không Gian Số Nội Bộ có thêm ứng dụng Tra cứu hóa đơn (nhóm Thanh toán – Kế toán): chọn một lúc nhiều hóa đơn PDF, ứng dụng tự đọc MST, ký hiệu, số, tổng tiền – chạm là chép để dán vào trang Thuế; gắn ảnh kết quả tra cứu, cắt gọn và xuất file zip đính kèm hồ sơ thanh toán. File chỉ xử lý trên điện thoại.',
+    ngan: 'Có ứng dụng mới: Tra cứu hóa đơn. Mở TTG Inside để xem.' });
+  log_('', 'Quản trị (menu Google Sheet)', 'Mở ứng dụng cho tất cả', HD_APP, 'Gửi thông báo ' + n + ' cán bộ', '');
+  ui.alert('Đã gửi thông báo đến ' + n + ' cán bộ.');
+}
+function apiHdCfg_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  if (!userApps_(v.user).includes(HD_APP)) return { error: 'forbidden' };
+  const kv = tienIchKv_(HD_SH, HD_CAUHINH_BAN_DAU), max = parseInt(kv.SO_HOA_DON_TOI_DA, 10);
+  return { ok: true, cfg: { mstCN: String(kv.MST_CHI_NHANH || '').trim(), linkHD: String(kv.LINK_TRA_CUU_HOA_DON || '').trim(), linkMST: String(kv.LINK_TRA_CUU_MST || '').trim(), max: max > 0 && max <= 200 ? max : 50 } };
+}
+function apiHdLog_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  if (!userApps_(v.user).includes(HD_APP)) return { error: 'forbidden' };
+  const n = Math.max(0, Math.min(500, parseInt(b.soHoaDon, 10) || 0));
+  log_(v.user.id, v.user.hoTen, 'Tra cứu hóa đơn – xuất hồ sơ', HD_APP, n + ' hóa đơn', '');
+  return { ok: true };
 }
