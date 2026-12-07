@@ -796,6 +796,9 @@ footer .shell{display:flex;flex-direction:column;align-items:center;gap:6px;padd
 .hd-tree .fo{display:flex;gap:8px;align-items:center;padding:6px 0 2px;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
 .hd-tree .fo svg{width:16px;height:16px;fill:none;stroke:var(--vtb-xanh-dam);stroke-width:2;flex:none}
 .hd-tree .fi{display:flex;gap:8px;padding:2px 0 2px 24px;color:var(--ink);overflow-wrap:anywhere}.hd-tree .fi em{margin-left:auto;font-style:normal;color:#8A9BAA;font-size:12px;white-space:nowrap}
+.hd-ext{position:fixed;inset:0;z-index:86;background:rgba(6,19,31,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 16px}
+.hd-ext>div{width:100%;max-width:460px;background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.hd-ext b{font-size:16px;color:var(--vtb-xanh-dam)}.hd-ext span{font-size:13.5px;color:var(--muted);line-height:1.45}
 /* Cắt ảnh */
 .hd-crop{position:fixed;inset:0;z-index:85;background:#0B1A27;color:#D8E6F0;display:flex;flex-direction:column;gap:12px;
   padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px))}
@@ -2436,11 +2439,11 @@ boot();
  <div class="stack" id="hdDs">
   <div class="card">
     <h2>Tra cứu hóa đơn</h2>
-    <p class="lead" style="margin:0">Chọn các file hóa đơn PDF (và XML nếu có). Ứng dụng tự đọc thông tin, xếp sẵn từng ô để chạm là chép khi tra cứu trên trang Thuế.</p>
-    <input type="file" id="hdFile" accept="application/pdf,.pdf,.xml,text/xml,application/xml" multiple hidden>
+    <p class="lead" style="margin:0">Chọn các file hóa đơn PDF, XML hoặc file ZIP người bán gửi. Ứng dụng tự đọc thông tin, xếp sẵn từng ô để chạm là chép khi tra cứu trên trang Thuế.</p>
+    <input type="file" id="hdFile" accept="application/pdf,.pdf,.xml,text/xml,application/xml,.zip,application/zip,application/x-zip-compressed" multiple hidden>
     <button class="hd-drop" id="hdDrop" type="button">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      <b>Chọn file hóa đơn</b><span>PDF, XML · chọn nhiều file một lần</span>
+      <b>Chọn file hóa đơn</b><span>PDF, XML, ZIP · chọn nhiều file một lần</span>
     </button>
     <span class="upd" id="hdUpd" role="status"></span>
     <div class="hd-cnt" id="hdCnt" hidden></div>
@@ -2448,7 +2451,7 @@ boot();
   <div class="stack" id="hdList" style="gap:10px"></div>
   <div class="stack" id="hdListAct" style="gap:10px" hidden>
     <button class="btn" id="hdToXuat" type="button" style="min-height:52px">Xuất hồ sơ zip</button>
-    <span class="hint" style="text-align:center">File chỉ xử lý trên điện thoại, không gửi lên máy chủ. Thoát ứng dụng là xóa.</span>
+    <span class="hint" style="text-align:center">File chỉ xử lý và lưu tạm trên điện thoại, không gửi lên máy chủ. Lô tự xóa sau 24 giờ hoặc khi bấm “Làm lô mới”.</span>
   </div>
  </div>
 
@@ -2483,6 +2486,9 @@ boot();
   <div class="tools"><button type="button" id="hdXoay">Xoay</button><button type="button" id="hdCa">Cả ảnh</button><button type="button" id="hdDatLai">Đặt lại</button></div>
   <p class="note">Trong file zip lưu ảnh đã cắt.</p>
  </div>
+ <div class="hd-ext" id="hdExt" role="dialog" aria-modal="true" aria-labelledby="hdExtT" hidden><div><b id="hdExtT"></b>
+   <span>Trang sẽ mở ở trình duyệt riêng. Tra cứu xong, quay lại TTG Inside để chọn ảnh chụp kết quả.</span>
+   <a class="hd-go" id="hdExtGo" href="#" target="_blank" rel="noopener">Mở trang</a><button class="btn ghost" type="button" id="hdExtNo">Đóng</button></div></div>
  <input type="file" id="hdImgFile" accept="image/*" hidden>
  <input type="file" id="hdXmlFile" accept=".xml,text/xml,application/xml" hidden>
 </section>
@@ -2597,7 +2603,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.8.0 · 04/12/2026';
+const APP_VERSION='2.8.1 · 05/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -5637,14 +5643,46 @@ function hdSt(it){const n=(it.img.hd?1:0)+(it.img.mst?1:0),bad=hdWarns(it).some(
 function hdScr(s){$('#v-tra-cuu-hd').dataset.scr=s;$('#hdDs').hidden=s!=='ds';$('#hdCt').hidden=s!=='ct';$('#hdXuat').hidden=s!=='xuat';window.scrollTo(0,0)}
 
 /* ---------- Đọc file ---------- */
+/** Giải nén .zip ngay trên máy (đọc thư mục trung tâm; nén deflate dùng DecompressionStream của trình duyệt) */
+async function hdInflate(u8){
+  if(typeof DecompressionStream==='undefined')throw new Error('nogz');
+  const ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();w.write(u8);w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+async function hdUnzip(name,u8,skip,depth=0){
+  const out=[],dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0){skip.push(name+' (file zip hỏng)');return out}
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);
+  for(let k=0;k<n&&p+46<=u8.length;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const flag=dv.getUint16(p+8,true),meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const raw=u8.subarray(p+46,p+46+nl),fn=(flag&0x800?new TextDecoder():new TextDecoder('latin1')).decode(raw);p+=46+nl+xl+cl;
+    const base=fn.split('/').pop();if(!base||/^(__MACOSX|\.)/.test(fn)||!/\.(pdf|xml|zip)$/i.test(base))continue;
+    if(flag&1){skip.push(base+' (zip có mật khẩu – giải nén trước rồi chọn lại)');continue}
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u8.subarray(ds,ds+csz);
+    let bytes;try{bytes=meth===0?data.slice():meth===8?await hdInflate(data):null}catch(err){
+      skip.push(err.message==='nogz'?name+' (máy chưa hỗ trợ giải nén – giải nén trước rồi chọn lại)':base+' (không giải nén được)');if(err.message==='nogz')return out;continue}
+    if(!bytes){skip.push(base+' (kiểu nén chưa hỗ trợ)');continue}
+    if(/\.zip$/i.test(base)){if(depth<2)out.push(...await hdUnzip(base,bytes,skip,depth+1));continue}
+    out.push({name:base,bytes});
+  }
+  return out;
+}
 async function hdAdd(files){
-  if(HD.busy)return;const max=+(HD.cfg?.max||50);HD.busy=true;
-  const list=[...files].filter(f=>/\.(pdf|xml)$/i.test(f.name)||/pdf|xml/.test(f.type)),pdfs=list.filter(f=>/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)),xmls=list.filter(f=>!pdfs.includes(f));
-  const skip=[];let done=0;const upd=()=>$('#hdUpd').textContent=`Đang đọc ${done}/${list.length} file…`;upd();
+  if(HD.busy)return;const max=+(HD.cfg?.max||50);HD.busy=true;const skip=[];
+  $('#hdUpd').textContent='Đang mở file…';
+  let list=[];
+  for(const f of [...files]){const nm=f.name||'';
+    if(/\.zip$/i.test(nm)||/zip/.test(f.type)){if(f.size>100*1048576){skip.push(nm+' (lớn hơn 100 MB)');continue}
+      const got=await hdUnzip(nm,new Uint8Array(await f.arrayBuffer()),skip);if(!got.length&&!skip.some(x=>x.startsWith(nm)))skip.push(nm+' (không có PDF/XML hóa đơn bên trong)');list.push(...got)}
+    else if(/\.(pdf|xml)$/i.test(nm)||/pdf|xml/.test(f.type)){if(f.size>25*1048576){skip.push(nm+' (lớn hơn 25 MB)');continue}list.push({name:nm,bytes:new Uint8Array(await f.arrayBuffer())})}
+    else skip.push(nm+' (không phải PDF, XML, ZIP)');}
+  const pdfs=list.filter(f=>/\.pdf$/i.test(f.name)||(f.bytes[0]===0x25&&f.bytes[1]===0x50)),xmls=list.filter(f=>!pdfs.includes(f));
+  let done=0;const upd=()=>$('#hdUpd').textContent=`Đang đọc ${done}/${list.length} file…`;upd();
   for(const file of pdfs){
     if(HD.items.length>=max){skip.push(file.name+' (quá '+max+' hóa đơn/lô)');done++;continue}
-    if(file.size>25*1048576){skip.push(file.name+' (lớn hơn 25 MB)');done++;continue}
-    const bytes=new Uint8Array(await file.arrayBuffer()),it={id:++HD.seq,pdf:{name:file.name,bytes},xml:null,fx:null,f:{},img:{hd:null,mst:null},copied:new Set(),err:''};
+    const bytes=file.bytes,it={id:++HD.seq,pdf:{name:file.name,bytes},xml:null,fx:null,f:{},img:{hd:null,mst:null},copied:new Set(),err:''};
     try{const lib=await hdPdfjs(),doc=await lib.getDocument({data:bytes.slice()}).promise;let lines=[];
       for(let p=1;p<=Math.min(doc.numPages,3);p++){const pg=await doc.getPage(p);lines=lines.concat(hdLines((await pg.getTextContent()).items))}
       try{doc.destroy()}catch(e){}
@@ -5656,16 +5694,16 @@ async function hdAdd(files){
     HD.items.push(it);done++;upd();
   }
   for(const file of xmls){
-    const bytes=new Uint8Array(await file.arrayBuffer()),text=new TextDecoder().decode(bytes),fx=hdParseXml(text);done++;upd();
+    const bytes=file.bytes,text=new TextDecoder().decode(bytes),fx=hdParseXml(text);done++;upd();
     if(!fx){skip.push(file.name+' (không phải XML hóa đơn)');continue}
     const it=HD.items.find(x=>!x.xml&&x.f.kyHieu===fx.kyHieu&&x.f.so===fx.so&&(!x.f.mstBan||!fx.mstBan||x.f.mstBan===fx.mstBan));
-    if(it){it.xml={name:file.name,bytes};it.fx=fx;if(!it.f.kyHieuDay||it.err){it.f=Object.assign({},fx,{linkTraCuu:it.f.linkTraCuu||'',maTraCuu:it.f.maTraCuu||''});it.err=''}continue}
+    if(it){it.xml={name:file.name,bytes};it.fx=fx;it.dirty=true;if(!it.f.kyHieuDay||it.err){it.f=Object.assign({},fx,{linkTraCuu:it.f.linkTraCuu||'',maTraCuu:it.f.maTraCuu||''});it.err=''}continue}
     if(HD.items.some(x=>hdKey(x.f)===hdKey(fx))){skip.push(file.name+' (đã có XML cho hóa đơn này)');continue}
     if(HD.items.length>=max){skip.push(file.name+' (quá '+max+' hóa đơn/lô)');continue}
     HD.items.push({id:++HD.seq,pdf:null,xml:{name:file.name,bytes},fx,f:Object.assign({},fx),img:{hd:null,mst:null},copied:new Set(),err:''});
   }
   HD.busy=false;$('#hdUpd').textContent=skip.length?'Bỏ qua: '+skip.join('; '):'';
-  hdRenderDs();
+  hdRenderDs();hdSave();
 }
 $('#hdDrop').onclick=()=>$('#hdFile').click();
 $('#hdFile').onchange=e=>{const f=e.target.files;if(f&&f.length)hdAdd(f);e.target.value=''};
@@ -5688,7 +5726,7 @@ $('#hdList').addEventListener('click',e=>{const b=e.target.closest('[data-open]'
 $('#hdToXuat').onclick=()=>{hdRenderXuat();hdScr('xuat')};
 
 /* ---------- Tra cứu 1 hóa đơn ---------- */
-function hdOpen(i){HD.cur=i;hdRenderCt();hdScr('ct')}
+function hdOpen(i){HD.cur=i;hdRenderCt();hdScr('ct');hdSave()}
 function hdFld(it,k,l,v,disp){const on=it.copied.has(k);
   return`<button class="hd-f${on?' on':''}" type="button" data-copy="${esc(k)}" data-v="${esc(v)}"${v?'':' disabled'}><span><small>${esc(l)}</small><b>${esc(disp||v||'Chưa đọc được')}</b></span><i>${on?'Đã chép':'Chạm để chép'}</i></button>`}
 function hdImgHtml(it,k,name){const im=it.img[k];
@@ -5724,6 +5762,21 @@ function hdRenderCt(){
     ip('ngay','Ngày lập (dd/mm/yyyy)',f.ngay)+ip('mstMua','MST người mua',f.mstMua)+ip('maTraCuu','Mã tra cứu',f.maTraCuu)+ip('linkTraCuu','Link tra cứu của người bán',f.linkTraCuu,'inputmode="url"');
   $('#hdPrev').disabled=HD.cur<=0;$('#hdNext').textContent=HD.cur>=HD.items.length-1?'Về danh sách':'Hóa đơn tiếp theo';
 }
+/** Mở trang tra cứu ở trình duyệt ngoài: Android → Chrome (không có thì trình duyệt mặc định); iPhone → Chrome, không có thì Safari */
+function hdOpenExt(url){
+  if(window.top!==window){const w=window.open(url,'_blank','noopener');if(!w)hdExtAsk(url,true);return} // đang nằm trong khung (bản xem thử): mở tab mới
+  const ua=navigator.userAgent,isA=/Android/i.test(ua),isI=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(isA){const u=new URL(url);location.href=`intent://${u.host}${u.pathname}${u.search}#Intent;scheme=${u.protocol.replace(':','')};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;return}
+  if(isI){let noC=false;try{noC=localStorage.getItem('hd.noChrome')==='1'}catch(e){}
+    if(!noC){let gone=false;const vis=()=>{if(document.hidden)gone=true};document.addEventListener('visibilitychange',vis);
+      location.href=url.replace(/^https:/i,'googlechromes:').replace(/^http:/i,'googlechrome:');
+      setTimeout(()=>{document.removeEventListener('visibilitychange',vis);if(gone)return;try{localStorage.setItem('hd.noChrome','1')}catch(e){}hdExtAsk(url)},1600);return}
+    hdExtAsk(url,true);return}
+  const w=window.open(url,'_blank','noopener');if(!w)hdExtAsk(url,true);
+}
+function hdExtAsk(url,direct){ // iPhone không có Chrome: mở bằng Safari qua 1 lần chạm (trình duyệt chỉ cho mở trang mới khi người dùng chạm)
+  const a=$('#hdExtGo');a.href=url;$('#hdExtT').textContent=direct?'Mở trang tra cứu bằng trình duyệt':'Máy chưa có Chrome – mở bằng Safari';$('#hdExt').hidden=false;
+}
 async function hdCopy(v){
   try{await navigator.clipboard.writeText(v);return true}catch(e){}
   try{const t=document.createElement('textarea');t.value=v;t.setAttribute('readonly','');t.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(t);t.select();t.setSelectionRange(0,v.length);const ok=document.execCommand('copy');t.remove();return ok}catch(e){return false}
@@ -5732,12 +5785,13 @@ $('#hdCt').addEventListener('click',async e=>{
   const it=HD.items[HD.cur];if(!it)return;
   const c=e.target.closest('[data-copy]');
   if(c){const ok=await hdCopy(c.dataset.v);vibrate();if(!ok){toast('Máy không cho chép tự động. Giữ ngón tay trên số để chép.');return}
-    it.copied.add(c.dataset.copy);c.classList.add('on','flash');c.querySelector('i').textContent='Đã chép';setTimeout(()=>c.classList.remove('flash'),600);toast('Đã chép: '+c.dataset.v);return}
+    it.copied.add(c.dataset.copy);c.classList.add('on','flash');c.querySelector('i').textContent='Đã chép';setTimeout(()=>c.classList.remove('flash'),600);toast('Đã chép: '+c.dataset.v);hdSave();return}
+  const go=e.target.closest('a.hd-go');if(go){e.preventDefault();hdOpenExt(go.href);return}
   const p=e.target.closest('[data-img]');if(p){HD.pick={id:it.id,k:p.dataset.img};$('#hdImgFile').click();return}
   const r=e.target.closest('[data-recrop]');if(r){const im=it.img[r.dataset.recrop];hdCropOpen(im.src,it.id,r.dataset.recrop,im);return}
-  const d=e.target.closest('[data-imgdel]');if(d){const k=d.dataset.imgdel;URL.revokeObjectURL(it.img[k].url);it.img[k]=null;hdRenderCt();return}
+  const d=e.target.closest('[data-imgdel]');if(d){const k=d.dataset.imgdel;URL.revokeObjectURL(it.img[k].url);it.img[k]=null;hdDirty(it);hdRenderCt();hdSave();return}
   if(e.target.closest('[data-xml]')){$('#hdXmlFile').click();return}
-  if(e.target.closest('[data-xmldel]')){it.xml=null;it.fx=null;hdRenderCt()}
+  if(e.target.closest('[data-xmldel]')){it.xml=null;it.fx=null;hdDirty(it);hdRenderCt();hdSave()}
 });
 $('#hdSuaF').addEventListener('change',e=>{const el=e.target.closest('[data-e]'),it=HD.items[HD.cur];if(!el||!it)return;const k=el.dataset.e;let v=el.value.trim();
   if(k==='kyHieu')v=v.toUpperCase().replace(/^\d(?=[A-Z0-9]{6}$)/,m=>{it.f.loaiSo=m;return''});
@@ -5745,23 +5799,23 @@ $('#hdSuaF').addEventListener('change',e=>{const el=e.target.closest('[data-e]')
   it.f[k]=v;it.f.kyHieuDay=(it.f.loaiSo||'')+(it.f.kyHieu||'');if(k==='so'&&!it.f.soDay)it.f.soDay=v;
   if(it.f.kyHieuDay&&it.f.so&&it.f.mstBan&&it.err&&/lớp chữ|mở được|nhận ra/.test(it.err))it.err='';
   ['mstBan','mst2','kyHieu','so','tongTien','maTraCuu'].forEach(x=>it.copied.delete(x));
-  const open=$('#hdSua').open;hdRenderCt();$('#hdSua').open=open;$('#hdE_'+k)?.focus()});
+  const open=$('#hdSua').open;hdRenderCt();$('#hdSua').open=open;$('#hdE_'+k)?.focus();hdSave()});
 $('#hdImgFile').onchange=e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(!file||!HD.pick)return;
   if(!/^image\//.test(file.type)&&!/\.(jpe?g|png|webp|heic|gif)$/i.test(file.name)){toast('Chọn file ảnh.');return}hdCropOpen(file,HD.pick.id,HD.pick.k,null)};
 $('#hdXmlFile').onchange=async e=>{const file=e.target.files&&e.target.files[0];e.target.value='';const it=HD.items[HD.cur];if(!file||!it)return;
   const bytes=new Uint8Array(await file.arrayBuffer()),fx=hdParseXml(new TextDecoder().decode(bytes));
   if(!fx){toast('File này không phải XML hóa đơn.');return}
   if((it.f.kyHieu&&fx.kyHieu!==it.f.kyHieu)||(it.f.so&&fx.so!==it.f.so)){toast(`XML là hóa đơn ${fx.kyHieuDay}-${fx.so}, không khớp hóa đơn đang xem.`);return}
-  it.xml={name:file.name,bytes};it.fx=fx;hdRenderCt();toast('Đã gắn file XML')};
+  it.xml={name:file.name,bytes};it.fx=fx;hdDirty(it);hdRenderCt();toast('Đã gắn file XML');hdSave()};
 document.addEventListener('paste',e=>{ // máy tính: chụp màn hình rồi Ctrl+V khi đang xem 1 hóa đơn
   if($('#v-tra-cuu-hd').hidden||$('#hdCt').hidden||!$('#hdCrop').hidden)return;const it=HD.items[HD.cur];if(!it)return;
   const f=[...(e.clipboardData?.files||[])].find(x=>/^image\//.test(x.type));if(!f)return;e.preventDefault();
   hdCropOpen(f,it.id,!it.img.hd?'hd':!it.img.mst?'mst':'hd',null)});
-$('#hdCtBack').onclick=()=>{hdRenderDs();hdScr('ds')};
+$('#hdCtBack').onclick=()=>{HD.cur=-1;hdRenderDs();hdScr('ds');hdSave()};
 $('#hdPrev').onclick=()=>{if(HD.cur>0)hdOpen(HD.cur-1)};
-$('#hdNext').onclick=()=>{if(HD.cur<HD.items.length-1)hdOpen(HD.cur+1);else{hdRenderDs();hdScr('ds')}};
+$('#hdNext').onclick=()=>{if(HD.cur<HD.items.length-1)hdOpen(HD.cur+1);else{HD.cur=-1;hdRenderDs();hdScr('ds');hdSave()}};
 $('#hdDel').onclick=()=>{const it=HD.items[HD.cur];if(!it||!confirm('Bỏ hóa đơn '+(it.f.kyHieuDay||'')+'-'+(it.f.so||'')+' khỏi lô?'))return;
-  ['hd','mst'].forEach(k=>it.img[k]&&URL.revokeObjectURL(it.img[k].url));HD.items.splice(HD.cur,1);hdRenderDs();hdScr('ds')};
+  ['hd','mst'].forEach(k=>it.img[k]&&URL.revokeObjectURL(it.img[k].url));(HD.gone=HD.gone||[]).push(it.id);HD.items.splice(HD.cur,1);HD.cur=-1;hdRenderDs();hdScr('ds');hdSave()};
 
 /* ---------- Cắt gọn ảnh ---------- */
 const CR={id:0,k:'',src:null,cv:null,rot:0,box:null,sc:1,ox:0,oy:0,drag:null};
@@ -5803,8 +5857,8 @@ $('#hdCropLuu').onclick=async()=>{
   const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));if(!blob){toast('Không lưu được ảnh.');return}
   const it=HD.items.find(x=>x.id===CR.id);if(!it){hdCropClose();return}
   if(it.img[CR.k])URL.revokeObjectURL(it.img[CR.k].url);
-  it.img[CR.k]={blob,url:URL.createObjectURL(blob),src:CR.src,rot:CR.rot,box:Object.assign({},CR.box)};
-  hdCropClose();hdRenderCt();toast('Đã lưu ảnh kết quả');
+  it.img[CR.k]={blob,url:URL.createObjectURL(blob),src:CR.src,rot:CR.rot,box:Object.assign({},CR.box)};hdDirty(it);
+  hdCropClose();hdRenderCt();toast('Đã lưu ảnh kết quả');hdSave();
 };
 
 /* ---------- Xuất hồ sơ ---------- */
@@ -5841,16 +5895,51 @@ $('#hdShare').onclick=async e=>{const b=e.currentTarget;b.disabled=true;
   try{const z=await hdZip(),file=new File([z.blob],z.name,{type:'application/zip'});await navigator.share({files:[file],title:z.name});hdLog(z.n)}catch(err){if(err&&err.name!=='AbortError')toast('Không chia sẻ được, dùng nút Tải file zip.')}b.disabled=false};
 $('#hdXBack').onclick=()=>{hdRenderDs();hdScr('ds')};
 $('#hdMoi').onclick=()=>{if(HD.items.length&&!confirm('Xóa toàn bộ hóa đơn và ảnh của lô này trên máy?'))return;
-  HD.items.forEach(it=>['hd','mst'].forEach(k=>it.img[k]&&URL.revokeObjectURL(it.img[k].url)));HD.items=[];HD.cur=-1;$('#hdZipName').value='';$('#hdUpd').textContent='';hdRenderDs();hdScr('ds')};
+  HD.items.forEach(it=>['hd','mst'].forEach(k=>it.img[k]&&URL.revokeObjectURL(it.img[k].url)));HD.items=[];HD.cur=-1;HD.t0=0;$('#hdZipName').value='';$('#hdUpd').textContent='';hdRenderDs();hdScr('ds');clearTimeout(hdSaveT);HD.gone=[];hdDbDo('readwrite',s=>s.clear()).catch(()=>{});toast('Đã xóa lô trên máy')};
+
+/* ---------- Lưu tạm lô trên máy (không gửi máy chủ), tự xóa sau 24 giờ ---------- */
+const HD_TTL=24*3600e3;
+function hdDb(){return new Promise((res,rej)=>{try{const q=indexedDB.open('ttg-hd',1);q.onupgradeneeded=()=>q.result.createObjectStore('lo');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}})}
+async function hdDbDo(mode,fn){const db=await hdDb();return new Promise((res,rej)=>{const tx=db.transaction('lo',mode),r=fn(tx.objectStore('lo'));tx.oncomplete=()=>{db.close();res(r&&r.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}})}
+const hdAb=async b=>b?{t:b.type,d:await b.arrayBuffer()}:null;
+let hdSaveT=null;
+function hdSave(){clearTimeout(hdSaveT);hdSaveT=setTimeout(hdSaveNow,400)}
+async function hdSaveNow(){ // phần nhỏ (thông tin, đã chép…) ghi mỗi lần; file PDF/XML/ảnh chỉ ghi lại khi đổi
+  try{if(!HD.items.length){await hdDbDo('readwrite',s=>s.clear());return}
+    HD.t0=HD.t0||Date.now();
+    const dirty=[];for(const it of HD.items)if(it.dirty!==false){dirty.push({id:it.id,pdf:it.pdf,xml:it.xml,
+      img:Object.fromEntries(await Promise.all(['hd','mst'].map(async k=>{const m=it.img[k];return[k,m?{b:await hdAb(m.blob),s:m.src===m.blob?null:await hdAb(m.src),rot:m.rot,box:m.box}:null]})))})}
+    const ids=HD.items.map(it=>it.id),meta={t0:HD.t0,cur:HD.cur,seq:HD.seq,zip:$('#hdZipName').value,items:HD.items.map(it=>({id:it.id,fx:it.fx,f:it.f,err:it.err,copied:[...it.copied]}))};
+    await hdDbDo('readwrite',st=>{dirty.forEach(d=>st.put(d,'it:'+d.id));(HD.gone||[]).forEach(id=>st.delete('it:'+id));return st.put(meta,'cur')});
+    HD.items.forEach(it=>{if(dirty.some(d=>d.id===it.id))it.dirty=false});HD.gone=[];
+  }catch(e){}
+}
+const hdDirty=it=>{if(it)it.dirty=true};
+async function hdRestore(){
+  try{const v=await hdDbDo('readonly',s=>s.get('cur'));if(!v)return false;
+    if(Date.now()-v.t0>HD_TTL){await hdDbDo('readwrite',s=>s.clear());return false}
+    const bl=x=>x?new Blob([x.d],{type:x.t}):null,items=[];
+    for(const m of v.items){const d=await hdDbDo('readonly',s=>s.get('it:'+m.id));if(!d)continue;
+      items.push({...m,pdf:d.pdf,xml:d.xml,dirty:false,copied:new Set(m.copied||[]),img:Object.fromEntries(['hd','mst'].map(k=>{const x=d.img[k];if(!x)return[k,null];const blob=bl(x.b);return[k,{blob,url:URL.createObjectURL(blob),src:bl(x.s)||blob,rot:x.rot,box:x.box}]}))})}
+    HD.items=items;
+    HD.t0=v.t0;HD.seq=v.seq||HD.items.length;HD.cur=Math.min(v.cur??-1,HD.items.length-1);if(v.zip)$('#hdZipName').value=v.zip;
+    return HD.items.length>0;
+  }catch(e){return false}
+}
 
 /* ---------- Mở màn hình ---------- */
 async function hdInit(){
   if(!HD.cfg){HD.cfg={mstCN:'0100111948-101',max:50};
     if(!DEMO){const r=await api('hd_cfg',{token:S?.token},null,20000).catch(()=>null);if(r&&r.ok)HD.cfg=r.cfg}}
   hdPdfjs().catch(()=>{});
+  if(!HD.items.length&&!HD.restored){HD.restored=true;if(await hdRestore()){const h=Math.max(1,Math.ceil((HD_TTL-(Date.now()-HD.t0))/3600e3));
+    $('#hdUpd').textContent=`Đã mở lại lô đang làm (${HD.items.length} hóa đơn). Lô tự xóa khỏi máy sau khoảng ${h} giờ nữa.`;
+    if(HD.cur>=0){hdRenderCt();hdScr('ct');return}}}
   if($('#v-tra-cuu-hd').dataset.scr==='ct')hdRenderCt();else{hdRenderDs();if($('#v-tra-cuu-hd').dataset.scr!=='xuat')hdScr('ds')}
 }
 window.addEventListener('ttg:view',e=>{if(e.detail==='tra-cuu-hd')hdInit()});
+$('#hdExtNo').onclick=()=>{$('#hdExt').hidden=true};
+$('#hdExtGo').addEventListener('click',()=>{setTimeout(()=>{$('#hdExt').hidden=true},300)});
 /* HD_JS_END */
 /* =====================================================================
    THIỆP CHÚC MỪNG (I013) – BỘ DỰNG THIỆP
