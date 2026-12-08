@@ -279,3 +279,11 @@ Thêm thuộc tính tập lệnh `ANTHROPIC_API_KEY` trong Apps Script (cùng sc
 - **Nhạc 20/11:** giai điệu "Lời tri ân" tự sáng tác, phối 3 kiểu: piano, đàn tranh (gảy và luyến bằng bộ tổng hợp âm thanh), hộp nhạc.
 - **Lời chúc:** chạy lại menu Cài đặt / cập nhật Thiệp chúc mừng – tự thêm 8 lời chúc 20/11 vào `THIEP_LoiChuc` (không nhân đôi) và thêm `20-11` vào `DIP_DANG_MO`.
 - **Mở cho tất cả cán bộ:** menu **Mở Thiệp chúc mừng cho tất cả cán bộ + gửi thông báo** – tick cột "Mở cho tất cả" của I013 ở sheet `UngDung`, làm mới bộ nhớ đệm và gửi popup "Ứng dụng mới: Thiệp chúc mừng" đến mọi cán bộ đang hoạt động. Bấm "Xem" trên popup: trang tự nạp lại quyền rồi mở thẳng màn hình thiệp. Thu hẹp lại: bỏ tick cột đó.
+
+## v2.8.2 · 08/12/2026 – Tra cứu hóa đơn (I018)
+- Đọc được link và mã tra cứu của nhà cung cấp hóa đơn ghi theo nhiều kiểu: Viettel (“Tra cứu hóa đơn điện tử tại Website… Mã số bí mật”), Petrolimex/VNPT (“Website tra cứu… Mã tra cứu”), MISA, BKAV, FPT…; nút “Mở trang tra cứu <nhà cung cấp>” kèm hướng dẫn nhập mã, tải XML.
+- Nút “Chọn file XML/ZIP đã tải”: nhận cả file .zip tải từ trang người bán, tự lấy XML khớp hóa đơn.
+- Đọc tổng tiền dạng “Tổng số tiền thanh toán”.
+- Android cài TTG Inside trên màn hình chính: Chrome không cho ứng dụng tự chuyển sang Chrome, nên khi nhấn nút sẽ hiện hướng dẫn “giữ ngón tay → Mở bằng Chrome” và lựa chọn “Mở nhanh trong ứng dụng”. Mở TTG Inside trong tab Chrome: trang tra cứu mở ở tab mới.
+- Không đổi Code.gs (vẫn dùng Code_v2.8.0.gs). sw.js VERSION 2.8.2.
+
