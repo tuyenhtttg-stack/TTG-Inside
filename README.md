@@ -280,6 +280,22 @@ Thêm thuộc tính tập lệnh `ANTHROPIC_API_KEY` trong Apps Script (cùng sc
 - **Lời chúc:** chạy lại menu Cài đặt / cập nhật Thiệp chúc mừng – tự thêm 8 lời chúc 20/11 vào `THIEP_LoiChuc` (không nhân đôi) và thêm `20-11` vào `DIP_DANG_MO`.
 - **Mở cho tất cả cán bộ:** menu **Mở Thiệp chúc mừng cho tất cả cán bộ + gửi thông báo** – tick cột "Mở cho tất cả" của I013 ở sheet `UngDung`, làm mới bộ nhớ đệm và gửi popup "Ứng dụng mới: Thiệp chúc mừng" đến mọi cán bộ đang hoạt động. Bấm "Xem" trên popup: trang tự nạp lại quyền rồi mở thẳng màn hình thiệp. Thu hẹp lại: bỏ tick cột đó.
 
+## v2.9.0 · 09/12/2026 – Giao việc (I019) · Điều hành giao việc (I020)
+Cập nhật: thay Code.gs (Apps Script) + index.html, sw.js (GitHub).
+
+Cài đặt:
+1. Apps Script: dán Code.gs mới → Lưu.
+2. Menu Không Gian Số → "Cài đặt / cập nhật Giao việc (I019, I020)": tạo file KhongGianSoNoiBo_GiaoViec, thêm cột "User AD" ở sheet CanBo, đăng ký I019 (mở cho tất cả), I020 (Giám đốc, Phó Giám đốc, Trưởng phòng, Phó phòng, Quản trị hệ thống), lịch 07:30 hằng ngày.
+3. Điền ID 2 Phó Giám đốc ở GV_PhanCong (kiểm tra đơn vị phụ trách), điền User AD cho cán bộ ở sheet CanBo.
+4. Chạy lại menu ở bước 2 để gửi thông báo "Ứng dụng mới". Triển khai → Quản lý triển khai → Phiên bản mới. Cập nhật GitHub.
+
+Tính năng:
+- Giao theo cấp: GĐ → PGĐ, lãnh đạo mọi đơn vị (PGĐ phụ trách tự động theo dõi); PGĐ → lãnh đạo đơn vị phụ trách; Trưởng phòng → Phó phòng, cán bộ; Phó phòng → cán bộ mảng (GV_MangPhoPhong). Cán bộ đề xuất việc / nhờ phối hợp qua lãnh đạo.
+- Vòng đời: giao → nhận → tiến độ, trao đổi → báo cáo kết quả (kèm file) → duyệt (sao bắt buộc với Quan trọng, Khẩn) / làm lại. Xin gia hạn, trả lại; sửa, tạm dừng, hủy, giao lại, nhắc. Chuyển tiếp / chia nhỏ = việc con, tiến độ cộng dồn. Nhiều chủ trì = việc tổng hợp + việc con. Việc định kỳ (ngày, tuần, tháng). Việc mật.
+- Thông báo: email (User AD@vietinbank.vn, thiết kế nhận diện VietinBank) + popup; nhắc trước hạn 3, 1, 0 ngày; email tổng hợp sáng 07:30 ngày làm việc.
+- Dashboard theo chi nhánh / khối / đơn vị / cán bộ, xu hướng 8 tuần; báo cáo giao ban PDF, Excel; khối "Việc hôm nay" trong Bản tin sáng.
+- AI (Claude, AI_BAT = Bật mặc định): tách việc từ kết luận họp (dán hoặc file Word/PDF/TXT), tóm tắt tiến độ, Trợ lý AI điều hành (trả lời kèm biểu đồ, đưa vào báo cáo PDF). Việc mật không gửi AI.
+
 ## v2.8.3 · 08/12/2026 – Tra cứu hóa đơn (I018)
 - Về Trang chủ (hoặc sang màn hình khác) rồi vào lại Tra cứu hóa đơn: lô cũ được xóa, bắt đầu lô mới.
 - Nút “Làm mới” góc trên khung Tra cứu hóa đơn (hiện khi đã có hóa đơn): hỏi xác nhận rồi xóa lô đang làm.

@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.8.0 · 04/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.9.0 · 09/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -23,6 +23,7 @@
  *   TA_SHEET_ID        : (v1.6.0) ID file cấu hình thẻ ATM KhongGianSoNoiBo_TheATM (tự tạo khi chạy Cài đặt Thẻ ATM máy thu)
  *   SCT_SHEET_ID, SCT_TMP_ID : (v2.0.0) file sổ công tác và file tạm dựng Bảng chấm công PDF (tự tạo khi chạy Cài đặt Sổ công tác)
  *   DX_SHEET_ID        : (v2.7.0) ID file đặt xe KhongGianSoNoiBo_DatXe (tự tạo khi chạy Cài đặt Đặt xe công tác)
+ *   GV_SHEET_ID, GV_FOLDER_ID, GV_SEQ : (v2.9.0) file giao việc KhongGianSoNoiBo_GiaoViec, thư mục file đính kèm, số thứ tự mã việc (tự tạo khi chạy Cài đặt Giao việc)
  *   UQ_SHEET_ID, UQ_FOLDER_ID : (v1.9.0) file cấu hình + sổ giấy ủy quyền và thư mục lưu PDF (tự tạo khi chạy Cài đặt Giấy ủy quyền)
  * Manifest appsscript.json (v1.9.0) khai báo quyền tối thiểu; Drive cần quyền ghi (drive) để lưu file PDF giấy ủy quyền vào thư mục riêng.
  */
@@ -70,6 +71,8 @@ function onOpen() {
     .addItem('Cài đặt QR thu học phí (I014) + gửi thông báo', 'caiDatQRHocPhi')
     .addItem('Cài đặt / cập nhật Đặt xe công tác (I015, I016, I017)', 'caiDatDatXe')
     .addItem('Cài đặt Tra cứu hóa đơn (I018) + gửi thông báo', 'caiDatTraCuuHoaDon')
+    .addItem('Cài đặt / cập nhật Giao việc (I019, I020)', 'caiDatGiaoViec')
+    .addItem('Chạy ngay: việc định kỳ, nhắc hạn, tổng hợp sáng giao việc', 'gvHangNgay')
     .addItem('Mở Thiệp chúc mừng cho tất cả cán bộ + gửi thông báo', 'moThiepChoTatCa')
     .addItem('Mở dịp thiệp mới + gửi thông báo', 'moDipThiepMoi')
     .addItem('Gửi thử thông báo popup cho tôi…', 'tbGuiThu')
@@ -351,7 +354,7 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg']);
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg']);
   if (silent !== true) SpreadsheetApp.getActive().toast('Ứng dụng sẽ dùng dữ liệu mới ngay lần mở kế tiếp.', 'Không Gian Số');
 }
 
@@ -424,6 +427,19 @@ function doPost(e) {
       case 'dx_vitri':   return json_(apiDxViTri_(body));
       case 'hd_cfg':     return json_(apiHdCfg_(body));
       case 'hd_log':     return json_(apiHdLog_(body));
+      case 'gv_load':    return json_(apiGvLoad_(body));
+      case 'gv_get':     return json_(apiGvGet_(body));
+      case 'gv_giao':    return json_(apiGvGiao_(body));
+      case 'gv_dexuat':  return json_(apiGvDeXuat_(body));
+      case 'gv_act':     return json_(apiGvAct_(body));
+      case 'gv_upload':  return json_(apiGvUpload_(body));
+      case 'gv_file':    return json_(apiGvFile_(body));
+      case 'gv_homnay':  return json_(apiGvHomNay_(body));
+      case 'gv_dash':    return json_(apiGvDash_(body));
+      case 'gv_bc':      return json_(apiGvBc_(body));
+      case 'gv_ai_tach': return json_(apiGvAiTach_(body));
+      case 'gv_ai_tomtat': return json_(apiGvAiTomTat_(body));
+      case 'gv_ai_hoi':  return json_(apiGvAiHoi_(body));
       default:       return json_({ error: 'bad_request' });
     }
   } catch (err) {
@@ -513,7 +529,7 @@ function loadData_() {
   vals.slice(1).forEach((r, i) => {
     const id = String(r[h[COL.ID]]).trim(); if (!/^9\d{4}$/.test(id)) return;
     users[id] = { id, row: i + 2, hoTen: String(r[h[COL.TEN]] || '').trim(), gt: String(r[h[COL.GT]] || '').trim(), pb: String(r[h[COL.PB]] || '').trim(),
-                  vt: String(r[h[COL.VT]] || '').trim(), tt: String(r[h[COL.TT]] || '').trim(),
+                  vt: String(r[h[COL.VT]] || '').trim(), tt: String(r[h[COL.TT]] || '').trim(), ad: h['User AD'] !== undefined ? String(r[h['User AD']] || '').trim() : '',
                   perm: appIdx.filter(c => r[c] === true).map(c => heads[c].trim()) };
   });
   const pbMap = phongBanMap_();
@@ -4842,4 +4858,1015 @@ function apiHdLog_(b) {
   const n = Math.max(0, Math.min(500, parseInt(b.soHoaDon, 10) || 0));
   log_(v.user.id, v.user.hoTen, 'Tra cứu hóa đơn – xuất hồ sơ', HD_APP, n + ' hóa đơn', '');
   return { ok: true };
+}
+
+/* =====================================================================
+ * PHẦN 16 – GIAO VIỆC (I019) · ĐIỀU HÀNH GIAO VIỆC (I020) – v2.9.0
+ * File: KhongGianSoNoiBo_GiaoViec (thuộc tính GV_SHEET_ID, tự tạo khi chạy menu cài đặt)
+ *   GV_CauHinh      : tham số (vai trò, mốc nhắc hạn, giờ bản tổng hợp sáng, bật/tắt AI, email…)
+ *   GV_PhanCong     : Ban Giám đốc phụ trách đơn vị nào (Giám đốc, 2 Phó Giám đốc)
+ *   GV_MangPhoPhong : (tùy chọn) Phó phòng phụ trách cán bộ nào trong phòng; trống = cả phòng
+ *   GV_Viec         : mỗi dòng 1 việc (việc con có "Mã việc cha")
+ *   GV_TraoDoi      : trao đổi và nhật ký sự kiện của từng việc
+ *   GV_DinhKy       : mẫu việc lặp lại (hằng ngày, tuần, tháng) – hệ thống tự tạo việc mỗi kỳ
+ * Giao theo cấp: GĐ → PGĐ + lãnh đạo các phòng (PGĐ phụ trách tự động theo dõi); PGĐ → lãnh đạo phòng mình phụ trách;
+ *   Trưởng phòng → Phó phòng, cán bộ phòng; Phó phòng → cán bộ mảng mình; cán bộ đề xuất việc / nhờ phối hợp qua lãnh đạo.
+ * Email người nhận = cột "User AD" (sheet CanBo) + "@" + MIEN_EMAIL.
+ * AI (Claude API, khóa ANTHROPIC_API_KEY): tách việc từ kết luận họp, tóm tắt tiến độ, trợ lý điều hành.
+ *   Bật/tắt bằng AI_BAT ở GV_CauHinh. Không gửi việc mật cho AI.
+ * ===================================================================== */
+const GV_APP = 'I019', GV_APP_DH = 'I020', GV_FILE_NAME = 'KhongGianSoNoiBo_GiaoViec', GV_COL_AD = 'User AD';
+const GV_SH = { CH: 'GV_CauHinh', PC: 'GV_PhanCong', MPP: 'GV_MangPhoPhong', VIEC: 'GV_Viec', TD: 'GV_TraoDoi', DK: 'GV_DinhKy', HD: 'HuongDan' };
+const GV_ST = { DX: 'Chờ duyệt đề xuất', MOI: 'Mới giao', LAM: 'Đang thực hiện', CHO: 'Chờ duyệt kết quả', XONG: 'Hoàn thành',
+                DUNG: 'Tạm dừng', HUY: 'Đã hủy', TRA: 'Trả lại', TC: 'Từ chối đề xuất' };
+const GV_MO = [GV_ST.DX, GV_ST.MOI, GV_ST.LAM, GV_ST.CHO, GV_ST.DUNG, GV_ST.TRA];
+const GV_UT = ['Thường', 'Quan trọng', 'Khẩn'];
+const GV_LAP = ['Hằng ngày', 'Hằng tuần', 'Hằng tháng'];
+const GC = { MA: 0, CHA: 1, LUC: 2, GIAO_ID: 3, GIAO: 4, GIAO_PB: 5, TEN: 6, ND: 7, UT: 8, HAN: 9, CT_ID: 10, CT: 11, CT_PB: 12, PH: 13, TD: 14,
+             MAT: 15, NGUON: 16, LOAI: 17, TT: 18, PCT: 19, NHAN: 20, BC_LUC: 21, KQ: 22, DUYET_LUC: 23, SAO: 24, NX: 25, XONG_LUC: 26,
+             GH: 27, HAN0: 28, DN: 29, DK: 30, MAU: 31, AI: 32, AI_LUC: 33, NHAC: 34, CN: 35 };
+const GV_NCOL = 36;
+const GV_HEAD = ['Mã', 'Mã việc cha', 'Lúc giao', 'ID người giao', 'Người giao', 'Đơn vị người giao', 'Tên việc', 'Nội dung, yêu cầu kết quả', 'Ưu tiên', 'Hạn',
+  'ID chủ trì', 'Chủ trì', 'Đơn vị chủ trì', 'ID phối hợp', 'ID theo dõi', 'Việc mật', 'Nguồn', 'Loại', 'Trạng thái', 'Tiến độ %', 'Lúc nhận', 'Lúc báo cáo kết quả',
+  'Kết quả báo cáo', 'Lúc duyệt', 'Điểm (sao)', 'Nhận xét khi duyệt', 'Lúc hoàn thành', 'Số lần gia hạn', 'Hạn ban đầu', 'Đề nghị đang chờ (hệ thống)', 'File đính kèm (hệ thống)',
+  'Mã mẫu định kỳ', 'AI tóm tắt tiến độ', 'AI tóm tắt lúc', 'Đã nhắc (hệ thống)', 'Cập nhật lúc'];
+const GV_TD_HEAD = ['Mã việc', 'Lúc', 'ID', 'Họ tên', 'Loại', 'Nội dung'];
+const GV_DK_HEAD = ['Mã mẫu', 'Tên việc', 'Nội dung', 'ID người giao', 'ID chủ trì (nhiều người: dấu phẩy)', 'ID phối hợp', 'Ưu tiên', 'Lặp lại', 'Giờ hạn', 'Hạn kỳ gần nhất', 'Đang dùng', 'Việc mật'];
+const GV_CAUHINH_BAN_DAU = [
+  ['VAI_TRO_GIAM_DOC', 'Giám đốc', 'Vai trò Giám đốc: giao việc cho Phó Giám đốc và lãnh đạo mọi phòng/PGD; xem toàn chi nhánh'],
+  ['VAI_TRO_PHO_GIAM_DOC', 'Phó Giám đốc', 'Vai trò Phó Giám đốc: giao việc cho lãnh đạo các đơn vị mình phụ trách (sheet GV_PhanCong)'],
+  ['VAI_TRO_TRUONG_PHONG', 'Trưởng phòng', 'Vai trò Trưởng phòng / Giám đốc PGD: giao việc cho Phó phòng và cán bộ trong đơn vị'],
+  ['VAI_TRO_PHO_PHONG', 'Phó phòng', 'Vai trò Phó phòng: giao việc cho cán bộ mảng mình (sheet GV_MangPhoPhong, trống = cả đơn vị)'],
+  ['VAI_TRO_TOAN_QUYEN', 'Quản trị hệ thống', 'Toàn quyền: xem mọi việc, giao cho mọi người'],
+  ['NHAC_TRUOC_NGAY', '3, 1, 0', 'Nhắc chủ trì trước hạn bấy nhiêu ngày (0 = đúng ngày hạn), thông báo popup'],
+  ['GIO_TONG_HOP', '07:30', 'Giờ gửi bản tổng hợp sáng (1 email/người: quá hạn, đến hạn, chờ duyệt) và nhắc hạn'],
+  ['GUI_TONG_HOP_SANG', 'Bật', 'Bật/Tắt email tổng hợp sáng'],
+  ['NGAY_LAM_VIEC', '2, 3, 4, 5, 6', 'Thứ làm việc (2 = thứ Hai … 7 = thứ Bảy, 1 = Chủ nhật): chỉ nhắc và gửi tổng hợp vào các ngày này'],
+  ['GUI_EMAIL', 'Bật', 'Bật/Tắt gửi email (popup vẫn gửi)'],
+  ['MIEN_EMAIL', 'vietinbank.vn', 'Email = User AD (sheet CanBo) + @ + tên miền này. Chỉ gửi tới tên miền này'],
+  ['EMAIL_DU_PHONG', '20', 'Hạn mức email trong ngày còn ít hơn số này thì chỉ gửi email việc Khẩn và bản tổng hợp'],
+  ['BAT_BUOC_CHAM_SAO', 'Quan trọng, Khẩn', 'Mức ưu tiên bắt buộc chấm 1–5 sao khi duyệt kết quả'],
+  ['FILE_TOI_DA_MB', '10', 'Dung lượng tối đa mỗi file đính kèm (MB)'],
+  ['SO_FILE_TOI_DA', '5', 'Số file đính kèm tối đa mỗi lần giao / báo cáo'],
+  ['AI_BAT', 'Bật', 'Bật/Tắt AI (tách việc từ kết luận họp, tóm tắt tiến độ, Trợ lý điều hành). Cần khóa ANTHROPIC_API_KEY. Việc mật không gửi AI'],
+  ['AI_MO_HINH', 'claude-sonnet-5-5', 'Mô hình Claude dùng cho giao việc'],
+  ['LAM_MOI_GIAY', '60', 'Màn hình giao việc tự cập nhật mỗi bấy nhiêu giây'],
+  ['LINK_UNG_DUNG', '', 'Địa chỉ trang TTG Inside dùng cho nút trong email (để trống = tự lấy theo trang đang dùng)'],
+  ['TEN_CHI_NHANH', 'CHI NHÁNH TÂY TIỀN GIANG', 'Dòng đơn vị trên báo cáo PDF']];
+const GV_PC_BAN_DAU = [
+  ['Giám đốc', 'Phòng KHDN, Phòng TCTH'],
+  ['Phó Giám đốc phụ trách Bán lẻ', 'Phòng Bán lẻ, PGD Cái Bè, PGD Hưng Long, PGD Ấp Bắc'],
+  ['Phó Giám đốc phụ trách DVKH', 'Phòng DVKH, Phòng HTTD, PGD Long Định, PGD An Hữu']];
+
+/* ---------- Cài đặt ---------- */
+function caiDatGiaoViec() {
+  const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.getActive();
+  let f = null;
+  try { f = props.getProperty('GV_SHEET_ID') ? SpreadsheetApp.openById(props.getProperty('GV_SHEET_ID')) : null; } catch (e) { f = null; }
+  const isNew = !f;
+  if (isNew) { f = SpreadsheetApp.create(GV_FILE_NAME); f.setSpreadsheetTimeZone(TZ); props.setProperty('GV_SHEET_ID', f.getId()); }
+  const out = gvCapNhatFile_(f);
+  const ad = gvCotUserAd_(); if (ad) out.push(ad);
+  gvThuMuc_();
+  const roles = Object.keys(rolePerms_()), lanhDao = ['Giám đốc', 'Phó Giám đốc', 'Trưởng phòng', 'Phó phòng', 'Quản trị hệ thống'];
+  const m1 = dangKyUngDung_(GV_APP, 'Giao việc', 'Giao việc theo cấp, nhận việc, cập nhật tiến độ, trao đổi, báo cáo và duyệt kết quả; AI tách việc từ kết luận họp', roles);
+  const m2 = dangKyUngDung_(GV_APP_DH, 'Điều hành giao việc', 'Dashboard theo cấp, xuất báo cáo giao ban PDF/Excel, Trợ lý AI điều hành', lanhDao);
+  const ud = ss.getSheetByName(SH.UNGDUNG), v = ud.getRange(2, 1, Math.max(ud.getLastRow() - 1, 1), 5).getValues(), i = v.findIndex(r => String(r[0]).trim() === GV_APP);
+  if (i >= 0) ud.getRange(i + 2, 4, 1, 2).setValues([[true, true]]);            // I019 mở cho tất cả cán bộ
+  const trig = gvCaiLich_() + tbCaiDat_();
+  CacheService.getScriptCache().remove('gv_cfg'); lamMoiBoNhoDem(true);
+  const cfg = gvConfig_(true), warn = gvKiemTra_(cfg);
+  const msg = (isNew ? 'Đã tạo file "' + GV_FILE_NAME + '" ở thư mục gốc Drive. Hãy kéo file vào thư mục KhongGianSoNoiBo (không chia sẻ).\n\n' : 'File giao việc đã có, giữ nguyên dữ liệu.\n\n') +
+    (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n\n' : '') +
+    (m1 ? 'Đã đăng ký I019 – Giao việc (mở cho tất cả cán bộ).\n' : '') + (m2 ? 'Đã đăng ký I020 – Điều hành giao việc (tick cho: ' + lanhDao.join(', ') + ').\n' : '') + trig +
+    'AI: ' + (gvAiOn_(cfg) ? 'đang BẬT (mô hình ' + cfg.aiModel + ').' : cfg.aiBat ? 'AI_BAT = Bật nhưng chưa có khóa ANTHROPIC_API_KEY.' : 'đang TẮT.') +
+    '\nLink file: ' + f.getUrl() + (warn ? '\n\n' + warn : '') +
+    '\n\nTiếp theo: điền ID Ban Giám đốc ở GV_PhanCong, cột User AD ở sheet CanBo; Triển khai → Phiên bản mới; cập nhật GitHub.';
+  if (warn && /GV_PhanCong/.test(warn)) { ui.alert('Giao việc', msg + '\n\nChạy lại menu này sau khi điền GV_PhanCong để gửi thông báo ứng dụng mới.', ui.ButtonSet.OK); return; }
+  if (ui.alert('Giao việc', msg + '\n\nGửi thông báo popup "Ứng dụng mới: Giao việc" đến tất cả cán bộ đang hoạt động?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const users = Object.values(loadData_().users).filter(u => u.tt === TT.ON);
+  const n = tbGui_(users.map(u => u.id), { app: GV_APP, view: 'giao-viec', tieuDe: 'Ứng dụng mới: Giao việc',
+    noiDung: 'Không Gian Số Nội Bộ có thêm ứng dụng Giao việc: nhận việc lãnh đạo giao, cập nhật tiến độ, trao đổi, báo cáo kết quả ngay trên điện thoại; hệ thống nhắc trước hạn và gửi email khi có việc mới.',
+    ngan: 'Có ứng dụng mới: Giao việc. Mở TTG Inside để xem.' });
+  log_('', 'Quản trị (menu Google Sheet)', 'Mở ứng dụng cho tất cả', GV_APP, 'Gửi thông báo ' + n + ' cán bộ', '');
+  ui.alert('Đã gửi thông báo đến ' + n + ' cán bộ.');
+}
+function gvStyle_(s, w) {
+  s.setFrozenRows(1); s.getRange(1, 1, 1, s.getLastColumn()).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993').setWrap(true);
+  (w || []).forEach((x, i) => s.setColumnWidth(i + 1, x));
+}
+/** Tạo sheet còn thiếu, thêm tham số mới, tự điền họ tên ở GV_PhanCong / GV_MangPhoPhong */
+function gvCapNhatFile_(f) {
+  const out = [], users = loadData_().users;
+  let ch = f.getSheetByName(GV_SH.CH);
+  if (!ch) {
+    ch = f.getSheets().length === 1 && f.getSheets()[0].getLastRow() === 0 ? f.getSheets()[0] : f.insertSheet(GV_SH.CH, 0);
+    ch.setName(GV_SH.CH); ch.getRange(1, 1, 1, 3).setValues([['Tham số', 'Giá trị', 'Ý nghĩa']]); ch.getRange('B2:B').setNumberFormat('@');
+    ch.getRange(2, 1, GV_CAUHINH_BAN_DAU.length, 3).setValues(GV_CAUHINH_BAN_DAU); gvStyle_(ch, [220, 280, 680]); ch.getRange('C:C').setWrap(true); out.push('tạo sheet ' + GV_SH.CH);
+  } else {
+    const keys = ch.getDataRange().getValues().map(r => String(r[0]).trim());
+    GV_CAUHINH_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { ch.appendRow(r); out.push('thêm tham số ' + r[0]); } });
+  }
+  if (!f.getSheetByName(GV_SH.PC)) {
+    const s = f.insertSheet(GV_SH.PC); s.getRange(1, 1, 1, 5).setValues([['ID lãnh đạo', 'Họ tên (tự điền)', 'Chức danh', 'Đơn vị phụ trách (tên trùng sheet PhongBan, cách nhau dấu phẩy)', 'Đang dùng']]);
+    s.getRange('A2:A').setNumberFormat('@');
+    const gd = Object.values(users).filter(u => u.tt === TT.ON && u.vt === 'Giám đốc');
+    const rows = GV_PC_BAN_DAU.map((r, k) => [k === 0 && gd.length === 1 ? gd[0].id : '', k === 0 && gd.length === 1 ? gd[0].hoTen : '', r[0], r[1], true]);
+    s.getRange(2, 1, rows.length, 5).setValues(rows); s.getRange(2, 5, 20, 1).insertCheckboxes(); s.getRange(2, 5, rows.length, 1).setValue(true);
+    gvStyle_(s, [100, 200, 240, 520, 90]); out.push('tạo sheet ' + GV_SH.PC);
+  }
+  if (!f.getSheetByName(GV_SH.MPP)) {
+    const s = f.insertSheet(GV_SH.MPP); s.getRange(1, 1, 1, 3).setValues([['ID Phó phòng', 'Họ tên (tự điền)', 'ID cán bộ thuộc mảng (cách nhau dấu phẩy; để trống = cả đơn vị)']]);
+    s.getRange('A2:A').setNumberFormat('@'); s.getRange('C2:C').setNumberFormat('@'); gvStyle_(s, [110, 200, 560]); out.push('tạo sheet ' + GV_SH.MPP);
+  }
+  if (!f.getSheetByName(GV_SH.VIEC)) {
+    const s = f.insertSheet(GV_SH.VIEC); s.getRange(1, 1, 1, GV_NCOL).setValues([GV_HEAD]); s.getRange(2, 1, 2, GV_NCOL).setNumberFormat('@');
+    s.getRange('A:AJ').setNumberFormat('@');
+    gvStyle_(s, [80, 80, 120, 70, 150, 110, 260, 320, 90, 120, 70, 150, 110, 120, 120, 60, 110, 80, 130, 70, 120, 120, 260, 120, 60, 200, 120, 70, 120, 160, 200, 80, 300, 120, 140, 120]);
+    out.push('tạo sheet ' + GV_SH.VIEC);
+  }
+  if (!f.getSheetByName(GV_SH.TD)) {
+    const s = f.insertSheet(GV_SH.TD); s.getRange(1, 1, 1, GV_TD_HEAD.length).setValues([GV_TD_HEAD]); s.getRange('A:F').setNumberFormat('@'); gvStyle_(s, [80, 130, 70, 160, 90, 520]); out.push('tạo sheet ' + GV_SH.TD);
+  }
+  if (!f.getSheetByName(GV_SH.DK)) {
+    const s = f.insertSheet(GV_SH.DK); s.getRange(1, 1, 1, GV_DK_HEAD.length).setValues([GV_DK_HEAD]); s.getRange('A:J').setNumberFormat('@');
+    s.getRange(2, 11, 50, 1).insertCheckboxes(); gvStyle_(s, [80, 240, 300, 90, 160, 120, 90, 100, 70, 110, 80, 70]); out.push('tạo sheet ' + GV_SH.DK);
+  }
+  if (!f.getSheetByName(GV_SH.HD)) {
+    const hd = f.insertSheet(GV_SH.HD); hd.setColumnWidth(1, 980);
+    const lines = ['HƯỚNG DẪN – GIAO VIỆC (I019), ĐIỀU HÀNH GIAO VIỆC (I020) – Không Gian Số Nội Bộ', '',
+      'GV_PhanCong: mỗi lãnh đạo Ban Giám đốc 1 dòng – ID (5 số, có trong sheet CanBo), chức danh hiển thị, các đơn vị phụ trách (tên trùng sheet PhongBan). Đổi phân công chỉ cần sửa dòng.',
+      '  Giám đốc giao thẳng xuống đơn vị thuộc khối Phó Giám đốc → Phó Giám đốc đó tự động là người theo dõi.',
+      'GV_MangPhoPhong: (tùy chọn) Phó phòng chỉ giao việc cho các cán bộ liệt kê. Không có dòng = giao cho mọi cán bộ trong đơn vị.',
+      'Sheet CanBo (file phân quyền): cột "User AD" = tên đăng nhập máy tính (VD: nguyenvana). Email = User AD@vietinbank.vn. Thiếu User AD → chỉ nhận popup.',
+      'GV_Viec, GV_TraoDoi: ứng dụng ghi. Không sửa tay cột Mã, Trạng thái và các cột (hệ thống).',
+      'GV_DinhKy: mẫu việc lặp lại, tạo khi giao việc có chọn "Lặp lại". Bỏ tick "Đang dùng" để dừng lặp.',
+      'AI_BAT (GV_CauHinh): Bật/Tắt AI. Khi bật, nội dung công việc (trừ việc mật) được gửi tới Claude API để tách việc, tóm tắt, trả lời câu hỏi. Không nhập thông tin khách hàng vào nội dung việc.'];
+    hd.getRange(1, 1, lines.length, 1).setValues(lines.map(x => [x])); hd.getRange(1, 1).setFontWeight('bold').setFontSize(13).setFontColor('#005993');
+  }
+  // tự điền họ tên
+  [[GV_SH.PC, 1], [GV_SH.MPP, 1]].forEach(([name]) => {
+    const s = f.getSheetByName(name); if (!s || s.getLastRow() < 2) return;
+    const rg = s.getRange(2, 1, s.getLastRow() - 1, 2), v = rg.getValues(); let ch2 = false;
+    v.forEach(r => { const u = users[String(r[0]).trim()]; if (u && r[1] !== u.hoTen) { r[1] = u.hoTen; ch2 = true; } });
+    if (ch2) { rg.setValues(v); out.push('điền họ tên ở ' + name); }
+  });
+  return out;
+}
+/** Thêm cột "User AD" vào sheet CanBo (sau cột Ghi chú) nếu chưa có */
+function gvCotUserAd_() {
+  const cb = ss_().getSheetByName(SH.CANBO), h = headerMap_(cb);
+  if (h[GV_COL_AD] !== undefined) return '';
+  const after = (h[COL.GHICHU] !== undefined ? h[COL.GHICHU] : h[COL.LAST]) + 1;
+  cb.insertColumnAfter(after);
+  cb.getRange(1, after + 1).setValue(GV_COL_AD).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993');
+  cb.getRange(2, after + 1, cb.getMaxRows() - 1, 1).setNumberFormat('@').clearDataValidations();
+  cb.setColumnWidth(after + 1, 130);
+  CacheService.getScriptCache().remove(CACHE_KEY);
+  return 'thêm cột "' + GV_COL_AD + '" ở sheet CanBo (điền tên đăng nhập, VD nguyenvana)';
+}
+function gvThuMuc_() {
+  const p = PropertiesService.getScriptProperties(); let id = p.getProperty('GV_FOLDER_ID');
+  if (id) { try { DriveApp.getFolderById(id); return id; } catch (e) {} }
+  id = DriveApp.createFolder('KhongGianSoNoiBo_GiaoViec_DinhKem').getId(); p.setProperty('GV_FOLDER_ID', id); return id;
+}
+function gvCaiLich_() {
+  try {
+    ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'gvHangNgay').forEach(t => ScriptApp.deleteTrigger(t));
+    const cfg = gvConfig_(true), hm = cfg.gioTongHop.split(':').map(Number);
+    ScriptApp.newTrigger('gvHangNgay').timeBased().everyDays(1).atHour(hm[0]).nearMinute(hm[1] || 0).inTimezone(TZ).create();
+    return 'Lịch: khoảng ' + cfg.gioTongHop + ' hằng ngày tạo việc định kỳ, nhắc hạn, gửi bản tổng hợp sáng (ngày làm việc).\n';
+  } catch (e) { return 'LƯU Ý: chưa cài được lịch hằng ngày (' + e.message + ').\n'; }
+}
+function gvKiemTra_(cfg) {
+  const msg = [], roles = Object.keys(rolePerms_()), pb = Object.keys(phongBanMap_());
+  [['VAI_TRO_GIAM_DOC', cfg.vtGD], ['VAI_TRO_PHO_GIAM_DOC', cfg.vtPGD], ['VAI_TRO_TRUONG_PHONG', cfg.vtTP], ['VAI_TRO_PHO_PHONG', cfg.vtPP], ['VAI_TRO_TOAN_QUYEN', cfg.vtQT]]
+    .forEach(([k, l]) => l.filter(r => !roles.includes(r)).forEach(r => msg.push('- ' + k + ': vai trò "' + r + '" không có trong sheet VaiTro.')));
+  if (!cfg.pc.length) msg.push('- GV_PhanCong: chưa điền ID lãnh đạo Ban Giám đốc.');
+  cfg.pcLoi.forEach(x => msg.push('- GV_PhanCong: ' + x));
+  cfg.pc.forEach(p => p.donVi.filter(d => pb.length && !pb.includes(d)).forEach(d => msg.push('- GV_PhanCong: đơn vị "' + d + '" (' + p.chucDanh + ') không có trong sheet PhongBan.')));
+  const users = Object.values(loadData_().users).filter(u => u.tt === TT.ON), thieu = users.filter(u => !gvEmail_(u, cfg));
+  if (thieu.length) msg.push('- Sheet CanBo: ' + thieu.length + '/' + users.length + ' cán bộ chưa có User AD (chỉ nhận popup, không nhận email).');
+  return msg.length ? 'LƯU Ý cấu hình giao việc:\n' + msg.join('\n') : '';
+}
+
+/* ---------- Cấu hình, vai trò ---------- */
+function gvFile_() { const id = PropertiesService.getScriptProperties().getProperty('GV_SHEET_ID'); if (!id) throw new Error('gv_not_setup'); return SpreadsheetApp.openById(id); }
+function gvConfig_(fresh) {
+  const cache = CacheService.getScriptCache();
+  if (!fresh) { const hit = cache.get('gv_cfg'); if (hit) return JSON.parse(hit); }
+  const f = gvFile_(), list = s => String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+  const rows = name => { const sh = f.getSheetByName(name); return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues() : []; };
+  const kv = {}; GV_CAUHINH_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
+  rows(GV_SH.CH).forEach(r => { const k = String(r[0]).trim(); if (k && String(r[1]).trim() !== '') kv[k] = String(r[1]).trim(); });
+  const num = (v, d, lo, hi) => { const x = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+  const bat = v => !/^(tắt|tat|không|khong|off|0|false)$/i.test(String(v || '').trim());
+  const on = v => v !== false && !/^(không|khong|false|0)$/i.test(String(v).trim());
+  const users = loadData_().users, pcLoi = [];
+  const pc = rows(GV_SH.PC).filter(r => String(r[0]).trim() && on(r[4])).map(r => ({ id: String(r[0]).trim(), chucDanh: String(r[2] || '').trim(), donVi: list(r[3]) }))
+    .filter(p => { const u = users[p.id]; if (!u || u.tt !== TT.ON) { pcLoi.push('ID ' + p.id + ' không có (hoặc chưa Hoạt động) trong sheet CanBo.'); return false; } p.ten = u.hoTen; if (!p.chucDanh) p.chucDanh = u.vt; return true; });
+  const mpp = {}; rows(GV_SH.MPP).forEach(r => { const id = String(r[0]).trim(); if (/^9\d{4}$/.test(id)) mpp[id] = list(r[2]).filter(x => /^9\d{4}$/.test(x)); });
+  const hm = String(kv.GIO_TONG_HOP || '07:30').match(/(\d{1,2}):(\d{2})/);
+  const cfg = { vtGD: list(kv.VAI_TRO_GIAM_DOC), vtPGD: list(kv.VAI_TRO_PHO_GIAM_DOC), vtTP: list(kv.VAI_TRO_TRUONG_PHONG), vtPP: list(kv.VAI_TRO_PHO_PHONG), vtQT: list(kv.VAI_TRO_TOAN_QUYEN),
+    nhacTruoc: list(kv.NHAC_TRUOC_NGAY).map(x => parseInt(x, 10)).filter(x => x >= 0 && x <= 30),
+    gioTongHop: hm ? String(Math.min(23, +hm[1])).padStart(2, '0') + ':' + hm[2] : '07:30', tongHop: bat(kv.GUI_TONG_HOP_SANG),
+    ngayLam: list(kv.NGAY_LAM_VIEC).map(x => parseInt(x, 10)).filter(x => x >= 1 && x <= 7),
+    guiEmail: bat(kv.GUI_EMAIL), mien: String(kv.MIEN_EMAIL || 'vietinbank.vn').replace(/^@/, '').toLowerCase(), duPhong: num(kv.EMAIL_DU_PHONG, 20, 0, 1500),
+    batBuocSao: list(kv.BAT_BUOC_CHAM_SAO), maxMb: num(kv.FILE_TOI_DA_MB, 10, 1, 25), maxFile: num(kv.SO_FILE_TOI_DA, 5, 1, 10),
+    aiBat: bat(kv.AI_BAT), aiModel: String(kv.AI_MO_HINH || 'claude-sonnet-5-5').trim(), lamMoi: num(kv.LAM_MOI_GIAY, 60, 20, 600),
+    link: String(kv.LINK_UNG_DUNG || '').trim(), tenCN: kv.TEN_CHI_NHANH || 'CHI NHÁNH TÂY TIỀN GIANG', pc, pcLoi, mpp };
+  if (!cfg.ngayLam.length) cfg.ngayLam = [2, 3, 4, 5, 6];
+  try { cache.put('gv_cfg', JSON.stringify(cfg), 120); } catch (e) {}
+  return cfg;
+}
+function gvAiOn_(cfg) { return !!(cfg.aiBat && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')); }
+/** Cấp: qt (toàn quyền), gd, pgd, tp, pp, cb */
+function gvCap_(u, cfg) {
+  if (cfg.vtQT.includes(u.vt)) return 'qt';
+  if (cfg.vtGD.includes(u.vt)) return 'gd';
+  if (cfg.vtPGD.includes(u.vt)) return 'pgd';
+  if (cfg.vtTP.includes(u.vt)) return 'tp';
+  if (cfg.vtPP.includes(u.vt)) return 'pp';
+  return 'cb';
+}
+const GV_LD = ['gd', 'pgd', 'tp', 'pp', 'qt'];
+function gvTatCaDonVi_() { const m = phongBanMap_(); const l = Object.keys(m).filter(k => m[k].on); return l.length ? l : Array.from(new Set(Object.values(loadData_().users).map(u => u.pb).filter(Boolean))); }
+/** Đơn vị trong phạm vi của 1 cán bộ */
+function gvDonVi_(u, cap, cfg) {
+  if (cap === 'qt' || cap === 'gd') return gvTatCaDonVi_();
+  if (cap === 'pgd') { const l = []; cfg.pc.filter(p => p.id === u.id).forEach(p => p.donVi.forEach(d => { if (!l.includes(d)) l.push(d); })); return l; }
+  return u.pb ? [u.pb] : [];
+}
+/** PGĐ phụ trách 1 đơn vị (để tự thêm người theo dõi) */
+function gvPgdCua_(pb, cfg) { return cfg.pc.filter(p => p.donVi.includes(pb) && !cfg.vtGD.includes((loadData_().users[p.id] || {}).vt)).map(p => p.id); }
+/** Danh sách cán bộ đang hoạt động kèm cấp */
+function gvNguoi_(cfg) {
+  return Object.values(loadData_().users).filter(u => u.tt === TT.ON && u.hoTen).map(u => ({ id: u.id, ten: u.hoTen, vt: u.vt, pb: u.pb, cap: gvCap_(u, cfg), u }));
+}
+function gvCanAssign_(a, t, cfg) {
+  if (!t || t.id === a.id) return false;
+  if (a.cap === 'qt') return true;
+  if (a.cap === 'gd') return ['pgd', 'tp', 'pp'].includes(t.cap);
+  if (a.cap === 'pgd') return ['tp', 'pp'].includes(t.cap) && a.dv.includes(t.pb);
+  if (a.cap === 'tp') return t.pb === a.pb && ['pp', 'cb'].includes(t.cap);
+  if (a.cap === 'pp') { const m = cfg.mpp[a.id]; return t.pb === a.pb && t.cap === 'cb' && (!m || !m.length || m.includes(t.id)); }
+  return false;
+}
+function gvCanPhoiHop_(a, t) { return !!t && t.id !== a.id && (t.pb === a.pb || GV_LD.includes(t.cap) || a.cap === 'qt'); }
+function gvCanDeXuat_(a, t, cfg) {
+  if (!t || t.id === a.id) return false;
+  if (['tp', 'pp'].includes(t.cap)) return true;                                  // lãnh đạo đơn vị mình hoặc đơn vị khác (nhờ phối hợp)
+  if (['tp', 'pp'].includes(a.cap) && (t.cap === 'gd' || (t.cap === 'pgd' && cfg.pc.some(p => p.id === t.id && p.donVi.includes(a.pb))))) return true;
+  if (a.cap === 'pgd' && t.cap === 'gd') return true;
+  return false;
+}
+function gvActor_(u, cfg) { const cap = gvCap_(u, cfg); return { id: u.id, ten: u.hoTen, vt: u.vt, pb: u.pb, cap, dv: gvDonVi_(u, cap, cfg) }; }
+function gvGuard_(b, app) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  if (!userApps_(v.user).includes(app)) return { error: 'forbidden' };
+  let cfg; try { cfg = gvConfig_(); } catch (e) { return { error: 'not_configured', message: 'Ứng dụng giao việc chưa được cài đặt.' }; }
+  const me = gvActor_(v.user, cfg);
+  if (app === GV_APP_DH && me.cap === 'cb') return { error: 'forbidden', message: 'Màn hình điều hành dành cho lãnh đạo.' };
+  return { user: v.user, cfg, me };
+}
+function gvEmail_(u, cfg) {
+  const raw = String((u && u.ad) || '').trim().toLowerCase(); if (!raw) return '';
+  const e = raw.includes('@') ? raw : raw + '@' + cfg.mien;
+  return new RegExp('^[a-z0-9._-]+@' + cfg.mien.replace(/\./g, '\\.') + '$').test(e) ? e : '';
+}
+
+/* ---------- Ngày giờ ---------- */
+const gvNow_ = () => Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
+const gvMs_ = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) - 7 * 3600e3 : NaN; };
+const gvStr_ = ms => Utilities.formatDate(new Date(ms), TZ, 'yyyy-MM-dd HH:mm');
+const gvDmy_ = s => { s = String(s || ''); return s.length >= 10 ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; };
+const gvDmyHm_ = s => { s = String(s || ''); return gvDmy_(s) + (s.length >= 16 && s.slice(11, 16) !== '17:00' ? ' ' + s.slice(11, 16) : ''); };
+const gvAddDay_ = (ymd, k) => { const p = ymd.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + k)).toISOString().slice(0, 10); };
+const gvThu_ = ymd => new Date(ymd + 'T12:00:00Z').getUTCDay() + 1;            // 1 = Chủ nhật … 7 = thứ Bảy
+const gvSoNgay_ = (a, b) => Math.round((Date.parse(b.slice(0, 10) + 'T00:00:00Z') - Date.parse(a.slice(0, 10) + 'T00:00:00Z')) / 864e5);
+const gvClean_ = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, n);
+/** Chuẩn hóa hạn: 'yyyy-mm-dd' hoặc 'yyyy-mm-dd HH:mm' → 'yyyy-mm-dd HH:mm' (mặc định 17:00) */
+function gvHan_(s) {
+  const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/); if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (d.getUTCMonth() !== +m[2] - 1) return '';
+  return m[1] + '-' + m[2] + '-' + m[3] + ' ' + (m[4] ? String(Math.min(23, +m[4])).padStart(2, '0') + ':' + m[5] : '17:00');
+}
+const gvEsc_ = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Đọc / ghi việc ---------- */
+function gvSheet_(f, name) { return (f || gvFile_()).getSheetByName(name || GV_SH.VIEC); }
+function gvJson_(s, d) { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }
+function gvRows_(sh) {
+  const n = sh.getLastRow() - 1; if (n < 1) return [];
+  const ids = s => String(s || '').split(',').map(x => x.trim()).filter(x => /^9\d{4}$/.test(x)), t = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm') : String(v == null ? '' : v).trim();
+  return sh.getRange(2, 1, n, GV_NCOL).getValues().map((r, i) => ({ row: i + 2, ma: t(r[GC.MA]), cha: t(r[GC.CHA]), luc: t(r[GC.LUC]), giaoId: t(r[GC.GIAO_ID]), giao: t(r[GC.GIAO]), giaoPb: t(r[GC.GIAO_PB]),
+    ten: t(r[GC.TEN]), nd: t(r[GC.ND]), ut: t(r[GC.UT]) || 'Thường', han: t(r[GC.HAN]), ctId: t(r[GC.CT_ID]), ct: t(r[GC.CT]), ctPb: t(r[GC.CT_PB]), ph: ids(r[GC.PH]), td: ids(r[GC.TD]),
+    mat: /^(có|co|x|true|1)$/i.test(t(r[GC.MAT])), nguon: t(r[GC.NGUON]), loai: t(r[GC.LOAI]) || 'Việc', tt: t(r[GC.TT]), pct: Math.max(0, Math.min(100, parseInt(r[GC.PCT], 10) || 0)),
+    nhan: t(r[GC.NHAN]), bcLuc: t(r[GC.BC_LUC]), kq: t(r[GC.KQ]), duyetLuc: t(r[GC.DUYET_LUC]), sao: parseInt(r[GC.SAO], 10) || 0, nx: t(r[GC.NX]), xongLuc: t(r[GC.XONG_LUC]),
+    gh: parseInt(r[GC.GH], 10) || 0, han0: t(r[GC.HAN0]), dn: gvJson_(t(r[GC.DN]), null), dk: gvJson_(t(r[GC.DK]), []), mau: t(r[GC.MAU]), ai: t(r[GC.AI]), aiLuc: t(r[GC.AI_LUC]),
+    nhac: t(r[GC.NHAC]), cn: t(r[GC.CN]) })).filter(x => x.ma);
+}
+function gvToRow_(x) {
+  const r = new Array(GV_NCOL).fill('');
+  r[GC.MA] = x.ma; r[GC.CHA] = x.cha || ''; r[GC.LUC] = x.luc; r[GC.GIAO_ID] = x.giaoId; r[GC.GIAO] = x.giao; r[GC.GIAO_PB] = x.giaoPb || ''; r[GC.TEN] = x.ten; r[GC.ND] = x.nd || '';
+  r[GC.UT] = x.ut; r[GC.HAN] = x.han || ''; r[GC.CT_ID] = x.ctId; r[GC.CT] = x.ct; r[GC.CT_PB] = x.ctPb || ''; r[GC.PH] = (x.ph || []).join(', '); r[GC.TD] = (x.td || []).join(', ');
+  r[GC.MAT] = x.mat ? 'Có' : ''; r[GC.NGUON] = x.nguon || ''; r[GC.LOAI] = x.loai || 'Việc'; r[GC.TT] = x.tt; r[GC.PCT] = String(x.pct || 0); r[GC.NHAN] = x.nhan || ''; r[GC.BC_LUC] = x.bcLuc || '';
+  r[GC.KQ] = x.kq || ''; r[GC.DUYET_LUC] = x.duyetLuc || ''; r[GC.SAO] = x.sao ? String(x.sao) : ''; r[GC.NX] = x.nx || ''; r[GC.XONG_LUC] = x.xongLuc || ''; r[GC.GH] = x.gh ? String(x.gh) : '';
+  r[GC.HAN0] = x.han0 || ''; r[GC.DN] = x.dn ? JSON.stringify(x.dn) : ''; r[GC.DK] = x.dk && x.dk.length ? JSON.stringify(x.dk) : ''; r[GC.MAU] = x.mau || ''; r[GC.AI] = x.ai || ''; r[GC.AI_LUC] = x.aiLuc || '';
+  r[GC.NHAC] = x.nhac || ''; r[GC.CN] = x.cn || gvNow_();
+  return r;
+}
+function gvSave_(sh, x) { x.cn = gvNow_(); sh.getRange(x.row, 1, 1, GV_NCOL).setValues([gvToRow_(x)]); }
+function gvAppend_(sh, list) {
+  if (!list.length) return;
+  const start = sh.getLastRow() + 1; list.forEach((x, k) => { x.row = start + k; x.cn = x.cn || gvNow_(); });
+  sh.getRange(start, 1, list.length, GV_NCOL).setValues(list.map(gvToRow_));
+}
+function gvSeq_() { const p = PropertiesService.getScriptProperties(), n = Number(p.getProperty('GV_SEQ') || 0) + 1; p.setProperty('GV_SEQ', String(n)); return 'GV-' + String(n).padStart(4, '0'); }
+function gvLog_(f, ma, actor, loai, nd) {
+  const sh = gvSheet_(f, GV_SH.TD), rows = (Array.isArray(ma) ? ma : [ma]).map(m => [m, gvNow_(), actor ? actor.id : '', actor ? actor.ten : 'Hệ thống', loai, gvClean_(nd, 2000)]);
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, GV_TD_HEAD.length).setValues(rows);
+}
+function gvTraoDoi_(f, ma) {
+  const sh = gvSheet_(f, GV_SH.TD), n = sh.getLastRow() - 1; if (n < 1) return [];
+  return sh.getRange(2, 1, n, GV_TD_HEAD.length).getValues().filter(r => String(r[0]).trim() === ma)
+    .map(r => ({ luc: String(r[1]), id: String(r[2]), ten: String(r[3]), loai: String(r[4]), nd: String(r[5]) }));
+}
+function gvLock_(ms) { const l = LockService.getScriptLock(); l.waitLock(ms || 15000); return l; }
+
+/* ---------- Quyền trên 1 việc ---------- */
+const gvInvolved_ = (x, id) => x.giaoId === id || x.ctId === id || x.ph.includes(id) || x.td.includes(id);
+function gvSees_(x, me) {
+  if (gvInvolved_(x, me.id) || me.cap === 'qt') return true;
+  if (x.mat) return false;
+  if (me.cap === 'gd') return true;
+  if (['pgd', 'tp', 'pp'].includes(me.cap)) return me.dv.includes(x.ctPb) || me.dv.includes(x.giaoPb);
+  return false;
+}
+const gvQua_ = (x, now) => [GV_ST.MOI, GV_ST.LAM, GV_ST.TRA].includes(x.tt) && x.han && now > x.han ? Math.max(1, gvSoNgay_(x.han, now) || 1) : 0;
+const gvDungHan_ = x => x.tt === GV_ST.XONG && (!x.han || (x.bcLuc || x.xongLuc) <= x.han);
+function gvCan_(x, me, cfg, all) {
+  const giao = x.giaoId === me.id || me.cap === 'qt', ct = x.ctId === me.id, ph = x.ph.includes(me.id), th = x.loai === 'Tổng hợp';
+  const ketThuc = [GV_ST.XONG, GV_ST.HUY, GV_ST.TC].includes(x.tt), lam = [GV_ST.MOI, GV_ST.LAM].includes(x.tt);
+  const coThe = all.some(t => gvCanAssign_(me, t, cfg));
+  return {
+    nhan: ct && x.tt === GV_ST.MOI && !th, tienDo: ct && x.tt === GV_ST.LAM && !th, baoCao: ct && x.tt === GV_ST.LAM && !th,
+    deNghi: ct && lam && !x.dn && !th, chuyenTiep: (ct && lam && coThe) || (ph && ['tp', 'pp'].includes(me.cap) && x.ctPb !== me.pb && !ketThuc && x.tt !== GV_ST.DX),
+    duyet: giao && x.tt === GV_ST.CHO, xuLyDn: giao && !!x.dn && !ketThuc, sua: giao && !ketThuc && x.tt !== GV_ST.DX, dung: giao && lam, tiepTuc: giao && x.tt === GV_ST.DUNG,
+    huy: giao && !ketThuc, giaoLai: giao && !th && [GV_ST.TRA, GV_ST.MOI, GV_ST.LAM].includes(x.tt), duyetDx: giao && x.tt === GV_ST.DX, nhac: giao && lam && !th,
+    dungLap: giao && !!x.mau, traoDoi: true, ai: gvAiOn_(cfg) && !x.mat
+  };
+}
+function gvItem_(x, me, now, users, rows) {
+  const vt = []; if (x.giaoId === me.id) vt.push('giao'); if (x.ctId === me.id && x.loai !== 'Tổng hợp') vt.push('lam'); if (x.ph.includes(me.id)) vt.push('ph'); if (x.td.includes(me.id)) vt.push('td');
+  const con = rows ? rows.filter(c => c.cha === x.ma && ![GV_ST.HUY, GV_ST.TC].includes(c.tt)) : [];
+  const nm = id => (users[id] && users[id].hoTen) || id;
+  return { ma: x.ma, cha: x.cha, ten: x.ten, ut: x.ut, han: x.han, tt: x.tt, pct: x.loai === 'Tổng hợp' || con.length ? gvPctCon_(x, con) : x.pct, giao: x.giao, giaoId: x.giaoId, giaoPb: x.giaoPb,
+    ct: x.ct, ctId: x.ctId, ctPb: x.ctPb, ph: x.ph.map(nm), td: x.td.map(nm), vt, qua: gvQua_(x, now), mat: x.mat, nguon: x.nguon, loai: x.loai, dn: x.dn ? x.dn.loai : '',
+    lap: !!x.mau, luc: x.luc, cn: x.cn, bcLuc: x.bcLuc, xongLuc: x.xongLuc, sao: x.sao, soCon: con.length, conXong: con.filter(c => c.tt === GV_ST.XONG).length, dungHan: gvDungHan_(x) };
+}
+function gvPctCon_(x, con) { if (!con.length) return x.pct; return Math.round(con.reduce((s, c) => s + (c.tt === GV_ST.XONG ? 100 : c.pct), 0) / con.length); }
+
+/* ---------- Thông báo ---------- */
+function gvSite_(cfg) { return cfg.link || PropertiesService.getScriptProperties().getProperty('TB_SITE') || ''; }
+/** p = {popup:[ids], email:[ids], x (việc), tieuDe, noiDung, ngan, subject, loiMo, khan} */
+function gvBao_(cfg, p, actorId) {
+  const ids = a => Array.from(new Set((a || []).filter(id => id && id !== actorId)));
+  let n = 0, m = 0;
+  try { const l = ids(p.popup); if (l.length) n = tbGui_(l, { app: GV_APP, view: 'giao-viec' + (p.x ? ':' + p.x.ma : ''), tieuDe: p.tieuDe, noiDung: p.noiDung || '', ngan: p.ngan || 'Có cập nhật giao việc. Mở TTG Inside để xem.' }); }
+  catch (e) { console.error('gv popup', e); }
+  const em = ids(p.email);
+  if (cfg.guiEmail && em.length && p.x) {
+    const users = loadData_().users;
+    try {
+      const left = MailApp.getRemainingDailyQuota();
+      if (left - em.length >= cfg.duPhong || (p.x.ut === 'Khẩn' && left >= em.length)) em.forEach(id => {
+        const u = users[id], to = gvEmail_(u, cfg); if (!to) return;
+        MailApp.sendEmail({ to, name: 'Giao việc – Không Gian Số', subject: p.subject || '[Giao việc] ' + p.tieuDe, htmlBody: gvMailHtml_(p.x, u, p, cfg) }); m++;
+      });
+    } catch (e) { console.error('gv mail', e); }
+  }
+  return { popup: n, email: m };
+}
+/** Email 1 việc: thiết kế theo nhận diện VietinBank (bảng, màu nội tuyến để Outlook hiển thị đúng) */
+function gvMailHtml_(x, u, p, cfg) {
+  const e = gvEsc_, users = loadData_().users, nm = id => (users[id] && users[id].hoTen) || id;
+  const xh = u && u.gt === 'Nữ' ? 'chị' : u && u.gt === 'Nam' ? 'anh' : 'anh/chị', site = gvSite_(cfg), link = site ? site.replace(/#.*$/, '') + '#giao-viec:' + encodeURIComponent(x.ma) : '';
+  const utBg = x.ut === 'Khẩn' ? '#D71249' : x.ut === 'Quan trọng' ? '#B45309' : '#24506F';
+  const cell = (bg, fg, nhan, gt) => '<td valign="top" style="background:' + bg + ';border-radius:8px;padding:12px 14px;width:33%"><div style="font-size:11px;font-weight:bold;letter-spacing:.5px;color:' + fg + '">' + nhan + '</div><div style="font-size:15px;font-weight:bold;color:' + (fg === '#A8123A' ? fg : '#14324A') + ';margin-top:4px">' + gt + '</div></td>';
+  const btn = (txt, main) => link ? '<a href="' + e(link) + '" style="display:inline-block;padding:13px 26px;border-radius:8px;font-size:15px;font-weight:bold;text-decoration:none;' + (main ? 'background:#005993;color:#ffffff' : 'border:1.5px solid #005993;color:#005993') + '">' + txt + '</a>' : '';
+  const theoDoi = x.td.length ? x.td.map(nm).join(', ') : x.ph.length ? x.ph.map(nm).join(', ') : '—';
+  return '<div style="background:#E9EEF2;padding:20px 0;font-family:Arial,Helvetica,sans-serif;color:#14324A"><table role="presentation" width="600" align="center" cellspacing="0" cellpadding="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:12px;overflow:hidden">' +
+    '<tr><td style="background:#DFF1FB;padding:16px 28px"><table role="presentation" width="100%"><tr><td style="font-size:13px;font-weight:bold;color:#005993;letter-spacing:1px">TTG INSIDE · GIAO VIỆC</td><td align="right" style="font-size:12px;font-weight:bold;color:#005993">VietinBank<br><span style="font-weight:normal;color:#24506F">' + e(cfg.tenCN) + '</span></td></tr></table></td></tr>' +
+    '<tr><td style="padding:26px 28px 8px"><span style="background:' + utBg + ';color:#ffffff;font-size:12px;font-weight:bold;padding:5px 10px;border-radius:6px;letter-spacing:.5px">' + e(x.ut.toUpperCase()) + '</span>' +
+    '<span style="font-size:13px;color:#5B7186;margin-left:8px">Việc ' + e(x.ma) + ' · ' + e(gvDmyHm_(x.luc)) + '</span>' +
+    '<h1 style="margin:16px 0 10px;font-size:24px;line-height:1.3;color:#005993">' + e(x.ten) + '</h1>' +
+    '<p style="margin:0;font-size:15px;line-height:1.55">Kính gửi ' + xh + ' <b>' + e(u ? u.hoTen : '') + '</b>,<br>' + String(p.loiMo || '').replace(/anh\/chị/g, xh) + '</p></td></tr>' +
+    '<tr><td style="padding:14px 28px 6px"><table role="presentation" width="100%" cellspacing="8" cellpadding="0" style="margin:0 -8px"><tr>' +
+    cell('#FDECEF', '#A8123A', 'HẠN HOÀN THÀNH', x.han ? e(gvDmyHm_(x.han)) : 'Không đặt hạn') + cell('#EAF6FD', '#005993', 'NGƯỜI GIAO', e(x.giao)) + cell('#EAF6FD', '#005993', x.td.length ? 'THEO DÕI' : 'PHỐI HỢP', e(theoDoi)) + '</tr></table></td></tr>' +
+    (x.nd || p.chiTiet ? '<tr><td style="padding:10px 28px"><div style="background:#F6FAFD;border:1px solid #D3E3EE;border-radius:10px;padding:16px"><div style="font-size:12px;font-weight:bold;color:#24506F;letter-spacing:.5px;margin-bottom:8px">' + (p.chiTietNhan || 'NỘI DUNG, YÊU CẦU KẾT QUẢ') + '</div><div style="font-size:15px;line-height:1.6;color:#14324A;white-space:pre-line">' + e(p.chiTiet || x.nd) + '</div>' +
+      (x.ph.length ? '<div style="font-size:13.5px;color:#24506F;margin-top:10px">Phối hợp: <b>' + e(x.ph.map(nm).join(', ')) + '</b></div>' : '') + '</div></td></tr>' : '') +
+    (link ? '<tr><td style="padding:16px 28px 4px">' + btn(p.nut || 'Mở việc trong TTG Inside', true) + (p.nut2 ? '&nbsp;&nbsp;' + btn(p.nut2, false) : '') + '</td></tr>' : '') +
+    '<tr><td style="padding:12px 28px 22px;font-size:13px;color:#5B7186;line-height:1.55">' + (p.ghiChu || 'Hệ thống nhắc trước hạn ' + cfg.nhacTruoc.filter(k => k > 0).join(', ') + ' ngày và đúng ngày hạn. Cần gia hạn hoặc trả lại việc, mở việc và chọn Xin điều chỉnh.') + '</td></tr>' +
+    '<tr><td style="background:#F3F9FD;border-top:1px solid #D3E3EE;padding:14px 28px;font-size:12px;color:#5B7186;line-height:1.55">Email tự động từ Không Gian Số Nội Bộ – VietinBank ' + e(cfg.tenCN) + '. Không trả lời email này; trao đổi trực tiếp trong ứng dụng.</td></tr>' +
+    '<tr><td style="height:8px;line-height:8px;font-size:0;background-color:#005993;background-image:linear-gradient(100deg,#1BA9E1 0%,#12C2EE 32%,#0A7FB8 48%,#005993 58%,#3D4E86 66%,#8B3A5E 76%,#D71249 90%,#C21F2C 100%)">&nbsp;</td></tr></table></div>';
+}
+
+/* ---------- API: tải danh sách ---------- */
+function apiGvLoad_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, now = gvNow_(), users = loadData_().users, f = gvFile_(), rows = gvRows_(gvSheet_(f));
+  if (/^(https:\/\/[a-z0-9.-]+(\/[\w./-]*)?)$/i.test(String(b.site || ''))) { const p = PropertiesService.getScriptProperties(); if (p.getProperty('TB_SITE') !== b.site) p.setProperty('TB_SITE', b.site); }
+  const xa = now.slice(0, 10), cut = gvAddDay_(xa, -60);
+  const mine = rows.filter(x => gvInvolved_(x, me.id) && (GV_MO.includes(x.tt) || (x.xongLuc || x.cn || x.luc).slice(0, 10) >= cut));
+  const dv = GV_LD.includes(me.cap) ? rows.filter(x => !gvInvolved_(x, me.id) && gvSees_(x, me) && (GV_MO.includes(x.tt) || (x.xongLuc || x.cn).slice(0, 10) >= gvAddDay_(xa, -14))).slice(-300) : [];
+  const items = mine.concat(dv).map(x => gvItem_(x, me, now, users, rows));
+  const lam = mine.filter(x => x.ctId === me.id && x.loai !== 'Tổng hợp');
+  const x90 = l => l.filter(x => x.tt === GV_ST.XONG && x.loai !== 'Tổng hợp' && x.xongLuc.slice(0, 10) >= gvAddDay_(xa, -90));
+  const xl = x90(lam), xg = x90(mine.filter(x => x.giaoId === me.id && x.ctId !== me.id)), xong90 = xl.length >= xg.length ? xl : xg;
+  const tom = { quaHan: lam.filter(x => gvQua_(x, now)).length, homNay: lam.filter(x => GV_MO.includes(x.tt) && x.han.slice(0, 10) === xa).length,
+    choDuyet: mine.filter(x => (x.giaoId === me.id && (x.tt === GV_ST.CHO || x.tt === GV_ST.DX || (x.dn && GV_MO.includes(x.tt))))).length,
+    dungHan: xong90.length ? Math.round(xong90.filter(gvDungHan_).length / xong90.length * 100) : null, xong90: xong90.length, dhNhan: xong90 === xl ? 'việc tôi làm' : 'việc tôi giao' };
+  return { ok: true, now, me: { id: me.id, ten: me.ten, cap: me.cap, pb: me.pb, xungHo: users[me.id].gt === 'Nữ' ? 'chị' : users[me.id].gt === 'Nam' ? 'anh' : 'anh/chị' },
+    cfg: { ai: gvAiOn_(cfg), lamMoi: cfg.lamMoi, maxMb: cfg.maxMb, maxFile: cfg.maxFile, batBuocSao: cfg.batBuocSao, nhacTruoc: cfg.nhacTruoc },
+    tom, items, nguoi: gvNguoiForm_(me, cfg) };
+}
+/** Danh sách người cho form: g = được giao, p = được mời phối hợp, d = được đề xuất tới; theoDoi = PGĐ tự theo dõi theo đơn vị */
+function gvNguoiForm_(me, cfg) {
+  const all = gvNguoi_(cfg), out = [];
+  all.forEach(t => { const g = gvCanAssign_(me, t, cfg), p = gvCanPhoiHop_(me, t), d = gvCanDeXuat_(me, t, cfg);
+    if (g || p || d || GV_LD.includes(t.cap)) out.push({ id: t.id, ten: t.ten, vt: t.vt, pb: t.pb, cap: t.cap, g, p, d }); });
+  const tdAuto = {}; if (me.cap === 'gd' || me.cap === 'qt') gvTatCaDonVi_().forEach(pb => { const l = gvPgdCua_(pb, cfg); if (l.length) tdAuto[pb] = l; });
+  const pcLabel = {}; cfg.pc.forEach(p => pcLabel[p.id] = p.chucDanh);
+  return { list: out, tdAuto, pcLabel };
+}
+
+/* ---------- API: chi tiết ---------- */
+function apiGvGet_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  return gvChiTiet_(g, String(b.ma || ''));
+}
+function gvChiTiet_(g, ma, f, rows, extra) {
+  const { cfg, me } = g, now = gvNow_(), users = loadData_().users;
+  f = f || gvFile_(); rows = rows || gvRows_(gvSheet_(f));
+  const x = rows.find(r => r.ma === ma); if (!x || !gvSees_(x, me)) return { error: 'not_found', message: 'Không tìm thấy việc hoặc không có quyền xem.' };
+  const it = gvItem_(x, me, now, users, rows), all = gvNguoi_(cfg);
+  const con = rows.filter(c => c.cha === x.ma).map(c => Object.assign(gvItem_(c, me, now, users, rows), { xem: gvSees_(c, me) }));
+  const cha = x.cha ? rows.find(c => c.ma === x.cha) : null;
+  let mau = null;
+  if (x.mau) { const dk = gvMauRows_(f).find(m => m.ma === x.mau); if (dk) mau = { lap: dk.lap, on: dk.on }; }
+  return Object.assign({ ok: true, now, x: Object.assign(it, { nd: x.nd, nhan: x.nhan, kq: x.kq, duyetLuc: x.duyetLuc, nx: x.nx, gh: x.gh, han0: x.han0, dnCt: x.dn, dk: x.dk,
+      ai: x.ai, aiLuc: x.aiLuc, phIds: x.ph, tdIds: x.td, ctVt: users[x.ctId] ? users[x.ctId].vt : '', mau }),
+    cha: cha && gvSees_(cha, me) ? { ma: cha.ma, ten: cha.ten, ct: cha.ct } : null, con, traoDoi: gvTraoDoi_(f, x.ma).slice(-200),
+    can: gvCan_(x, me, cfg, all), saoBatBuoc: cfg.batBuocSao.includes(x.ut) }, extra || {});
+}
+
+/* ---------- API: giao việc / đề xuất ---------- */
+function gvKiemFile_(ids, me, cfg) {
+  ids = Array.isArray(ids) ? ids.slice(0, cfg.maxFile) : []; if (!ids.length) return [];
+  const folder = gvThuMuc_(), out = [];
+  ids.forEach(id => { try { const fi = DriveApp.getFileById(String(id)); const pr = fi.getParents();
+    let ok = false; while (pr.hasNext()) if (pr.next().getId() === folder) ok = true;
+    if (ok && String(fi.getDescription() || '').indexOf('uid:' + me.id) >= 0) out.push({ id: fi.getId(), ten: fi.getName().replace(/^\d{6}-\d{4}_\d{5}_/, ''), kb: Math.round(fi.getSize() / 1024) }); } catch (e) {} });
+  return out;
+}
+function apiGvGiao_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, all = gvNguoi_(cfg), byId = {}; all.forEach(t => byId[t.id] = t);
+  const ten = gvClean_(b.ten, 200), nd = gvClean_(String(b.noiDung || '').replace(/\r/g, ''), 4000), ut = GV_UT.includes(b.uuTien) ? b.uuTien : 'Thường';
+  const han = b.han ? gvHan_(b.han) : '', lap = GV_LAP.includes(b.lap) ? b.lap : '', mat = !!b.mat;
+  if (ten.length < 3) return { error: 'invalid', message: 'Nhập tên công việc.' };
+  if (b.han && !han) return { error: 'invalid', message: 'Hạn hoàn thành không hợp lệ.' };
+  if (han && han < gvNow_().slice(0, 10)) return { error: 'invalid', message: 'Hạn hoàn thành đã qua.' };
+  if (lap && !han) return { error: 'invalid', message: 'Việc lặp lại cần có hạn kỳ đầu.' };
+  const f = gvFile_(), sh = gvSheet_(f);
+  let cha = null, nguon = 'Giao trực tiếp';
+  if (b.cha) {                                                                    // chuyển tiếp / chia nhỏ / phân người phối hợp
+    const rows = gvRows_(sh); cha = rows.find(r => r.ma === String(b.cha));
+    if (!cha || !gvSees_(cha, me)) return { error: 'not_found', message: 'Không tìm thấy việc gốc.' };
+    if (!gvCan_(cha, me, cfg, all).chuyenTiep) return { error: 'forbidden', message: 'Không chuyển tiếp được việc này.' };
+    nguon = cha.ctId === me.id ? 'Chuyển tiếp' : 'Phân người phối hợp';
+  } else if (b.nguon === 'Kết luận họp') nguon = 'Kết luận họp';
+  const ct = Array.from(new Set((b.chuTri || []).map(String))).map(id => byId[id]).filter(Boolean);
+  if (!ct.length) return { error: 'invalid', message: 'Chọn người chủ trì.' };
+  const bad = ct.filter(t => !gvCanAssign_(me, t, cfg)); if (bad.length) return { error: 'forbidden', message: 'Không giao được cho: ' + bad.map(t => t.ten).join(', ') + '.' };
+  if (ct.length > 20) return { error: 'invalid', message: 'Tối đa 20 người chủ trì một lần.' };
+  const ph = Array.from(new Set((b.phoiHop || []).map(String))).filter(id => gvCanPhoiHop_(me, byId[id]) && !ct.some(t => t.id === id)).slice(0, 20);
+  const tdTay = Array.from(new Set((b.theoDoi || []).map(String))).filter(id => byId[id] && id !== me.id).slice(0, 10);
+  const dk = gvKiemFile_(b.dinhKem, me, cfg), now = gvNow_();
+  const tdOf = t => { const l = tdTay.slice(); if (me.cap === 'gd' || me.cap === 'qt') gvPgdCua_(t.pb, cfg).forEach(id => { if (id !== me.id && id !== t.id && !l.includes(id)) l.push(id); });
+    return l.filter(id => id !== t.id); };
+  const mk = (t, extra) => Object.assign({ ma: gvSeq_(), cha: cha ? cha.ma : '', luc: now, giaoId: me.id, giao: me.ten, giaoPb: me.pb, ten, nd, ut, han, han0: han, ctId: t.id, ct: t.ten, ctPb: t.pb,
+    ph, td: tdOf(t), mat, nguon, loai: 'Việc', tt: GV_ST.MOI, pct: 0, dk, gh: 0, dn: null }, extra || {});
+  const lock = gvLock_(); let list = [], mauMa = '';
+  try {
+    if (lap) mauMa = gvTaoMau_(f, { ten, nd, giaoId: me.id, ct: ct.map(t => t.id), ph, ut, lap, han, mat });
+    if (ct.length > 1) {
+      const p = mk({ id: me.id, ten: me.ten, pb: me.pb }, { loai: 'Tổng hợp', tt: GV_ST.LAM, nhan: now, td: tdTay, mau: mauMa });
+      list.push(p); ct.forEach(t => list.push(mk(t, { cha: p.ma, mau: mauMa })));
+    } else list.push(mk(ct[0], { mau: mauMa }));
+    gvAppend_(sh, list);
+    if (cha && cha.ctId === me.id && cha.tt === GV_ST.MOI) { cha.tt = GV_ST.LAM; cha.nhan = now; gvSave_(sh, cha); }
+  } finally { lock.releaseLock(); }
+  const ma = list.map(x => x.ma);
+  gvLog_(f, ma, me, 'Sự kiện', (cha ? (nguon === 'Chuyển tiếp' ? 'Chuyển tiếp từ ' : 'Phân người phối hợp cho ') + cha.ma + '. ' : '') + 'Giao việc' + (han ? ', hạn ' + gvDmyHm_(han) : '') + (lap ? ', lặp ' + lap.toLowerCase() : ''));
+  if (cha) gvLog_(f, cha.ma, me, 'Sự kiện', (nguon === 'Chuyển tiếp' ? 'Chuyển tiếp' : 'Phân người phối hợp') + ' cho ' + ct.map(t => t.ten).join(', ') + ' (' + ma.filter(m => m !== cha.ma).join(', ') + ')');
+  list.filter(x => x.loai === 'Việc').forEach(x => {
+    const khan = x.ut === 'Khẩn';
+    gvBao_(cfg, { x, popup: [x.ctId].concat(x.ph, x.td), email: khan ? [x.ctId].concat(x.ph) : [x.ctId], tieuDe: (khan ? '[KHẨN] ' : '') + 'Việc mới: ' + x.ten,
+      noiDung: me.ten + ' giao ' + (x.ctId ? x.ct : '') + ' chủ trì' + (x.han ? ', hạn ' + gvDmyHm_(x.han) : '') + '.', ngan: 'Có việc mới được giao' + (khan ? ' (KHẨN)' : '') + '. Mở TTG Inside để xem.',
+      subject: (khan ? '[KHẨN] ' : '[' + x.ut + '] ') + 'Việc mới: ' + x.ten + (x.han ? ' – hạn ' + gvDmy_(x.han) : ''),
+      loiMo: me.ten + ' giao ' + (cha ? '(chuyển tiếp từ việc ' + cha.ma + ') ' : '') + 'anh/chị <b>chủ trì</b> công việc sau:', nut: 'Nhận việc', nut2: 'Xem chi tiết, trao đổi' }, me.id);
+  });
+  log_(me.id, me.ten, 'Giao việc', GV_APP, ma.join(', '), '');
+  return { ok: true, ma, msg: list.length > 1 ? 'Đã giao ' + (list.length - 1) + ' việc (1 việc tổng hợp).' : 'Đã giao việc ' + ma[0] + '.' };
+}
+function apiGvDeXuat_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, all = gvNguoi_(cfg), t = all.find(z => z.id === String(b.nguoiDuyet || ''));
+  const ten = gvClean_(b.ten, 200), nd = gvClean_(String(b.noiDung || '').replace(/\r/g, ''), 4000), han = b.han ? gvHan_(b.han) : '', ut = GV_UT.includes(b.uuTien) ? b.uuTien : 'Thường';
+  if (ten.length < 3) return { error: 'invalid', message: 'Nhập tên công việc.' };
+  if (!gvCanDeXuat_(me, t, cfg)) return { error: 'invalid', message: 'Chọn lãnh đạo nhận đề xuất.' };
+  if (b.han && !han) return { error: 'invalid', message: 'Hạn không hợp lệ.' };
+  const f = gvFile_(), sh = gvSheet_(f), now = gvNow_(), khac = t.pb !== me.pb && ['tp', 'pp'].includes(t.cap);
+  const dk = gvKiemFile_(b.dinhKem, me, cfg);
+  const lock = gvLock_(); let x;
+  try { x = { ma: gvSeq_(), cha: '', luc: now, giaoId: t.id, giao: t.ten, giaoPb: t.pb, ten, nd, ut, han, han0: han, ctId: me.id, ct: me.ten, ctPb: me.pb, ph: [], td: [], mat: !!b.mat,
+    nguon: khac ? 'Nhờ phối hợp' : 'Đề xuất', loai: 'Việc', tt: GV_ST.DX, pct: 0, dk, gh: 0, dn: null }; gvAppend_(sh, [x]); } finally { lock.releaseLock(); }
+  gvLog_(f, x.ma, me, 'Sự kiện', (khac ? 'Nhờ phối hợp, gửi ' : 'Đề xuất việc, gửi ') + t.ten + ' duyệt');
+  gvBao_(cfg, { x, popup: [t.id], email: [t.id], tieuDe: (khac ? 'Nhờ phối hợp: ' : 'Đề xuất việc: ') + ten, noiDung: me.ten + ' (' + me.pb + ') ' + (khac ? 'nhờ đơn vị phối hợp' : 'đề xuất việc') + ', chờ ' + xhOf_(t) + ' duyệt.',
+    subject: '[Giao việc] ' + (khac ? 'Nhờ phối hợp: ' : 'Đề xuất: ') + ten, loiMo: me.ten + ' (' + gvEsc_(me.pb) + ') ' + (khac ? 'nhờ đơn vị anh/chị <b>phối hợp</b>:' : '<b>đề xuất</b> việc sau, chờ anh/chị duyệt:'), nut: 'Xem và duyệt' }, me.id);
+  return { ok: true, ma: [x.ma], msg: 'Đã gửi ' + (khac ? 'đề nghị phối hợp' : 'đề xuất') + ' đến ' + t.ten + '.' };
+}
+const xhOf_ = t => t && t.u && t.u.gt === 'Nữ' ? 'chị' : 'anh';
+
+/* ---------- API: thao tác trên 1 việc ---------- */
+function apiGvAct_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, act = String(b.act || ''), ma = String(b.ma || ''), all = gvNguoi_(cfg), users = loadData_().users;
+  const f = gvFile_(), sh = gvSheet_(f), now = gvNow_();
+  let lock; try { lock = gvLock_(); } catch (e) { return { error: 'busy', message: 'Hệ thống đang bận, thử lại sau vài giây.' }; }
+  let rows, x, bao = [], log = [], msg = '';
+  try {
+    rows = gvRows_(sh); x = rows.find(r => r.ma === ma);
+    if (!x || !gvSees_(x, me)) return { error: 'not_found', message: 'Không tìm thấy việc.' };
+    const can = gvCan_(x, me, cfg, all), nm = id => (users[id] && users[id].hoTen) || id;
+    const deny = () => ({ error: 'forbidden', message: 'Không thực hiện được thao tác này với việc ở trạng thái "' + x.tt + '".' });
+    const ai = [x.giaoId].concat(x.td).filter(id => id !== me.id);                 // người giao + theo dõi
+    switch (act) {
+      case 'nhan':
+        if (!can.nhan) return deny();
+        x.tt = GV_ST.LAM; x.nhan = now; log.push('Nhận việc'); msg = 'Đã nhận việc.';
+        bao.push({ popup: [x.giaoId], tieuDe: me.ten + ' đã nhận việc', noiDung: x.ten });
+        break;
+      case 'tiendo': {
+        if (!can.tienDo) return deny();
+        const p = Math.max(0, Math.min(99, parseInt(b.pct, 10) || 0)), gc = gvClean_(b.ghiChu, 1000);
+        log.push('Cập nhật tiến độ ' + x.pct + '% → ' + p + '%' + (gc ? ': ' + gc : '')); x.pct = p; msg = 'Đã cập nhật tiến độ ' + p + '%.';
+        bao.push({ popup: ai, tieuDe: 'Tiến độ ' + p + '%: ' + x.ten, noiDung: me.ten + (gc ? ': ' + gc : ' cập nhật tiến độ.') });
+        break; }
+      case 'baocao': {
+        if (!can.baoCao) return deny();
+        const kq = gvClean_(String(b.ketQua || '').replace(/\r/g, ''), 4000); if (kq.length < 3) return { error: 'invalid', message: 'Nhập kết quả thực hiện.' };
+        const dk = gvKiemFile_(b.dinhKem, me, cfg);
+        x.tt = GV_ST.CHO; x.kq = kq; x.bcLuc = now; x.pct = 100; x.dk = (x.dk || []).concat(dk.map(d => Object.assign(d, { kq: true }))); x.dn = null;
+        log.push('Báo cáo kết quả' + (dk.length ? ' (kèm ' + dk.length + ' file)' : '') + ': ' + kq); msg = 'Đã gửi báo cáo kết quả, chờ ' + x.giao + ' duyệt.';
+        bao.push({ popup: ai, email: [x.giaoId], tieuDe: 'Báo cáo kết quả: ' + x.ten, noiDung: me.ten + ' đã báo cáo kết quả, chờ duyệt.', subject: '[Giao việc] Chờ duyệt kết quả: ' + x.ten,
+          loiMo: me.ten + ' đã <b>báo cáo kết quả</b> công việc anh/chị giao, chờ anh/chị duyệt:', chiTiet: kq, chiTietNhan: 'KẾT QUẢ BÁO CÁO', nut: 'Duyệt kết quả' });
+        break; }
+      case 'duyet': {
+        if (!can.duyet) return deny();
+        const dat = b.dat !== false, sao = Math.max(0, Math.min(5, parseInt(b.sao, 10) || 0)), nx = gvClean_(b.nhanXet, 1000);
+        if (dat && cfg.batBuocSao.includes(x.ut) && !sao) return { error: 'invalid', message: 'Việc ' + x.ut.toLowerCase() + ': chấm 1–5 sao khi duyệt.' };
+        if (!dat && nx.length < 3) return { error: 'invalid', message: 'Ghi rõ yêu cầu làm lại.' };
+        x.duyetLuc = now; x.nx = nx;
+        if (dat) { x.tt = GV_ST.XONG; x.xongLuc = now; x.sao = sao; log.push('Duyệt: Đạt' + (sao ? ' ' + sao + '/5 sao' : '') + (nx ? '. ' + nx : '')); msg = 'Đã duyệt, việc hoàn thành.'; }
+        else { x.tt = GV_ST.LAM; x.pct = 90; log.push('Yêu cầu làm lại: ' + nx); msg = 'Đã trả lại để làm tiếp.'; }
+        bao.push({ popup: [x.ctId].concat(x.td), email: [x.ctId], tieuDe: (dat ? 'Đã duyệt: ' : 'Làm lại: ') + x.ten, noiDung: me.ten + (dat ? ' duyệt đạt' + (sao ? ' ' + sao + '/5 sao' : '') : ' yêu cầu làm lại: ' + nx),
+          subject: '[Giao việc] ' + (dat ? 'Đã duyệt hoàn thành: ' : 'Yêu cầu làm lại: ') + x.ten, loiMo: me.ten + (dat ? ' đã <b>duyệt đạt</b>' + (sao ? ' (' + sao + '/5 sao)' : '') + ' kết quả công việc:' : ' <b>yêu cầu làm lại</b> công việc:'),
+          chiTiet: nx || x.kq, chiTietNhan: nx ? 'NHẬN XÉT' : 'KẾT QUẢ', nut: 'Xem việc', ghiChu: dat ? 'Cảm ơn anh/chị đã hoàn thành công việc.' : ' ' });
+        break; }
+      case 'denghi': {
+        if (!can.deNghi) return deny();
+        const loai = b.loai === 'tralai' ? 'tralai' : 'giahan', lyDo = gvClean_(b.lyDo, 1000), han = loai === 'giahan' ? gvHan_(b.han) : '';
+        if (lyDo.length < 3) return { error: 'invalid', message: 'Ghi lý do.' };
+        if (loai === 'giahan' && (!han || (x.han && han <= x.han) || han < now)) return { error: 'invalid', message: 'Chọn hạn mới sau hạn hiện tại.' };
+        x.dn = { loai, han, lyDo, luc: now, id: me.id, ten: me.ten };
+        log.push(loai === 'giahan' ? 'Đề nghị gia hạn đến ' + gvDmyHm_(han) + ': ' + lyDo : 'Đề nghị trả lại việc: ' + lyDo); msg = 'Đã gửi đề nghị, chờ ' + x.giao + ' xem xét.';
+        bao.push({ popup: [x.giaoId], email: [x.giaoId], tieuDe: (loai === 'giahan' ? 'Xin gia hạn: ' : 'Xin trả lại việc: ') + x.ten, noiDung: me.ten + ': ' + lyDo,
+          subject: '[Giao việc] ' + (loai === 'giahan' ? 'Đề nghị gia hạn: ' : 'Đề nghị trả lại việc: ') + x.ten, loiMo: me.ten + (loai === 'giahan' ? ' <b>đề nghị gia hạn</b> đến ' + gvDmyHm_(han) + ' cho công việc:' : ' <b>đề nghị trả lại</b> công việc:'),
+          chiTiet: lyDo, chiTietNhan: 'LÝ DO', nut: 'Xem và quyết định' });
+        break; }
+      case 'xulydn': {
+        if (!can.xuLyDn) return deny();
+        const d = x.dn, dy = b.dongY === true, gc = gvClean_(b.ghiChu, 1000);
+        if (d.loai === 'giahan') {
+          if (dy) { const h2 = b.han ? gvHan_(b.han) : d.han; if (!h2) return { error: 'invalid', message: 'Hạn mới không hợp lệ.' }; x.han0 = x.han0 || x.han; x.han = h2; x.gh = (x.gh || 0) + 1; x.nhac = ''; log.push('Đồng ý gia hạn đến ' + gvDmyHm_(h2) + (gc ? '. ' + gc : '')); }
+          else log.push('Không đồng ý gia hạn' + (gc ? ': ' + gc : ''));
+        } else {
+          if (dy) { x.tt = GV_ST.TRA; log.push('Đồng ý nhận lại việc' + (gc ? '. ' + gc : '') + '. Người giao có thể giao lại cho người khác.'); }
+          else log.push('Không đồng ý trả lại việc' + (gc ? ': ' + gc : ''));
+        }
+        x.dn = null; msg = dy ? 'Đã đồng ý.' : 'Đã từ chối đề nghị.';
+        bao.push({ popup: [x.ctId], email: [x.ctId], tieuDe: (dy ? 'Đồng ý ' : 'Không đồng ý ') + (d.loai === 'giahan' ? 'gia hạn: ' : 'trả lại việc: ') + x.ten, noiDung: me.ten + (gc ? ': ' + gc : ''),
+          subject: '[Giao việc] ' + (dy ? 'Đồng ý ' : 'Không đồng ý ') + (d.loai === 'giahan' ? 'gia hạn: ' : 'trả lại việc: ') + x.ten,
+          loiMo: me.ten + ' <b>' + (dy ? 'đồng ý' : 'không đồng ý') + '</b> đề nghị ' + (d.loai === 'giahan' ? 'gia hạn' + (dy ? ' (hạn mới ' + gvDmyHm_(x.han) + ')' : '') : 'trả lại') + ' công việc:', chiTiet: gc || d.lyDo, chiTietNhan: gc ? 'GHI CHÚ' : 'LÝ DO ĐỀ NGHỊ', nut: 'Xem việc' });
+        break; }
+      case 'sua': {
+        if (!can.sua) return deny();
+        const ch = [];
+        if (b.ten !== undefined) { const v = gvClean_(b.ten, 200); if (v.length >= 3 && v !== x.ten) { x.ten = v; ch.push('tên việc'); } }
+        if (b.noiDung !== undefined) { const v = gvClean_(String(b.noiDung).replace(/\r/g, ''), 4000); if (v !== x.nd) { x.nd = v; ch.push('nội dung'); } }
+        if (b.uuTien !== undefined && GV_UT.includes(b.uuTien) && b.uuTien !== x.ut) { x.ut = b.uuTien; ch.push('ưu tiên ' + b.uuTien); }
+        if (b.han !== undefined) { const v = b.han ? gvHan_(b.han) : ''; if (b.han && !v) return { error: 'invalid', message: 'Hạn không hợp lệ.' }; if (v !== x.han) { x.han0 = x.han0 || x.han; x.han = v; x.nhac = ''; ch.push('hạn ' + (v ? gvDmyHm_(v) : 'không đặt')); } }
+        if (Array.isArray(b.phoiHop)) { const l = b.phoiHop.map(String).filter(id => x.ph.includes(id) || gvCanPhoiHop_(me, all.find(t => t.id === id))).filter(id => id !== x.ctId).slice(0, 20); if (l.join() !== x.ph.join()) { const moi = l.filter(id => !x.ph.includes(id)); x.ph = l; ch.push('người phối hợp'); if (moi.length) bao.push({ popup: moi, tieuDe: 'Phối hợp: ' + x.ten, noiDung: me.ten + ' mời phối hợp.' }); } }
+        if (!ch.length) return { error: 'invalid', message: 'Chưa có thay đổi.' };
+        log.push('Sửa ' + ch.join(', ')); msg = 'Đã lưu thay đổi.';
+        bao.push({ popup: [x.ctId].concat(x.ph, x.td), email: ch.some(c => /^hạn|ưu tiên Khẩn/.test(c)) ? [x.ctId] : [], tieuDe: 'Việc được sửa: ' + x.ten, noiDung: me.ten + ' sửa ' + ch.join(', ') + '.',
+          subject: '[Giao việc] Thay đổi: ' + x.ten, loiMo: me.ten + ' đã <b>sửa ' + gvEsc_(ch.join(', ')) + '</b> của công việc:', nut: 'Xem việc' });
+        break; }
+      case 'dung': case 'tieptuc': {
+        if (act === 'dung' ? !can.dung : !can.tiepTuc) return deny();
+        x.tt = act === 'dung' ? GV_ST.DUNG : (x.nhan ? GV_ST.LAM : GV_ST.MOI); const lyDo = gvClean_(b.lyDo, 500);
+        log.push((act === 'dung' ? 'Tạm dừng' : 'Tiếp tục') + (lyDo ? ': ' + lyDo : '')); msg = act === 'dung' ? 'Đã tạm dừng việc.' : 'Đã tiếp tục việc.';
+        bao.push({ popup: [x.ctId].concat(x.ph), tieuDe: (act === 'dung' ? 'Tạm dừng: ' : 'Tiếp tục: ') + x.ten, noiDung: me.ten + (lyDo ? ': ' + lyDo : '') });
+        break; }
+      case 'huy': {
+        if (!can.huy) return deny();
+        const lyDo = gvClean_(b.lyDo, 500); if (lyDo.length < 3) return { error: 'invalid', message: 'Ghi lý do hủy.' };
+        const huy = [x].concat(rows.filter(c => c.cha === x.ma && GV_MO.includes(c.tt)));
+        huy.forEach(c => { c.tt = GV_ST.HUY; c.dn = null; c.nx = lyDo; if (c !== x) gvSave_(sh, c); });
+        log.push('Hủy việc' + (huy.length > 1 ? ' (kèm ' + (huy.length - 1) + ' việc con)' : '') + ': ' + lyDo); msg = 'Đã hủy việc.';
+        huy.forEach(c => bao.push({ x: c, popup: [c.ctId].concat(c.ph, c.td), email: c.tt !== GV_ST.DX ? [c.ctId] : [], tieuDe: 'Hủy việc: ' + c.ten, noiDung: me.ten + ': ' + lyDo,
+          subject: '[Giao việc] Hủy việc: ' + c.ten, loiMo: me.ten + ' đã <b>hủy</b> công việc:', chiTiet: lyDo, chiTietNhan: 'LÝ DO', nut: 'Xem việc', ghiChu: ' ' }));
+        break; }
+      case 'giaolai': {
+        if (!can.giaoLai) return deny();
+        const t = all.find(z => z.id === String(b.chuTri || '')); if (!gvCanAssign_(me, t, cfg) && !(t && t.id === x.ctId)) return { error: 'invalid', message: 'Chọn người chủ trì mới.' };
+        const cu = x.ctId; x.ctId = t.id; x.ct = t.ten; x.ctPb = t.pb; x.tt = GV_ST.MOI; x.nhan = ''; x.pct = 0; x.dn = null; x.nhac = ''; x.ph = x.ph.filter(id => id !== t.id);
+        if (b.han) { const h2 = gvHan_(b.han); if (h2) { x.han0 = x.han0 || x.han; x.han = h2; } }
+        log.push('Giao lại cho ' + t.ten + (cu !== t.id ? ' (trước: ' + nm(cu) + ')' : '')); msg = 'Đã giao lại cho ' + t.ten + '.';
+        bao.push({ popup: [t.id], email: [t.id], tieuDe: 'Việc mới: ' + x.ten, noiDung: me.ten + ' giao anh/chị chủ trì.', subject: '[' + x.ut + '] Việc mới: ' + x.ten,
+          loiMo: me.ten + ' giao anh/chị <b>chủ trì</b> công việc sau:', nut: 'Nhận việc' });
+        if (cu !== t.id) bao.push({ popup: [cu], tieuDe: 'Việc đã chuyển người khác: ' + x.ten, noiDung: 'Giao lại cho ' + t.ten + '.' });
+        break; }
+      case 'duyetdx': case 'tuchoidx': {
+        if (!can.duyetDx) return deny();
+        const gc = gvClean_(b.ghiChu, 1000);
+        if (act === 'tuchoidx') { if (gc.length < 3) return { error: 'invalid', message: 'Ghi lý do từ chối.' }; x.tt = GV_ST.TC; x.nx = gc; log.push('Từ chối ' + (x.nguon === 'Nhờ phối hợp' ? 'đề nghị phối hợp' : 'đề xuất') + ': ' + gc); msg = 'Đã từ chối.';
+          bao.push({ popup: [x.ctId], email: [x.ctId], tieuDe: 'Không duyệt: ' + x.ten, noiDung: me.ten + ': ' + gc, subject: '[Giao việc] Không duyệt: ' + x.ten, loiMo: me.ten + ' <b>không duyệt</b> đề xuất:', chiTiet: gc, chiTietNhan: 'LÝ DO', nut: 'Xem việc', ghiChu: ' ' }); break; }
+        const deXuat = x.ctId, t = b.chuTri ? all.find(z => z.id === String(b.chuTri)) : all.find(z => z.id === deXuat);
+        const okT = t && (t.id === deXuat ? x.nguon !== 'Nhờ phối hợp' : gvCanAssign_(me, t, cfg) || t.id === me.id);
+        if (!okT) return { error: 'invalid', message: x.nguon === 'Nhờ phối hợp' ? 'Chọn cán bộ đơn vị mình (hoặc chính mình) chủ trì.' : 'Chọn người chủ trì.' };
+        if (b.han !== undefined && b.han) { const h2 = gvHan_(b.han); if (h2) x.han = x.han0 = h2; }
+        if (b.uuTien && GV_UT.includes(b.uuTien)) x.ut = b.uuTien;
+        if (t.id !== deXuat) { x.ph = x.ph.includes(deXuat) ? x.ph : x.ph.concat([deXuat]); x.ctId = t.id; x.ct = t.ten; x.ctPb = t.pb; x.tt = GV_ST.MOI; }
+        else { x.tt = GV_ST.LAM; x.nhan = now; }
+        log.push('Duyệt ' + (x.nguon === 'Nhờ phối hợp' ? 'phối hợp' : 'đề xuất') + ', giao ' + t.ten + ' chủ trì' + (gc ? '. ' + gc : '')); msg = 'Đã duyệt, giao ' + t.ten + ' chủ trì.';
+        bao.push({ popup: [deXuat], tieuDe: 'Đã duyệt: ' + x.ten, noiDung: me.ten + ' đồng ý, ' + t.ten + ' chủ trì.' });
+        if (t.id !== deXuat && t.id !== me.id) bao.push({ popup: [t.id], email: [t.id], tieuDe: 'Việc mới: ' + x.ten, noiDung: me.ten + ' giao anh/chị chủ trì.', subject: '[' + x.ut + '] Việc mới: ' + x.ten, loiMo: me.ten + ' giao anh/chị <b>chủ trì</b> công việc sau:', nut: 'Nhận việc' });
+        break; }
+      case 'traodoi': {
+        const nd = gvClean_(String(b.noiDung || '').replace(/\r/g, ''), 2000); if (!nd) return { error: 'invalid', message: 'Nhập nội dung.' };
+        lock.releaseLock(); lock = null;
+        gvLog_(f, x.ma, me, 'Trao đổi', nd);
+        const nhac = all.filter(t => nd.indexOf('@' + t.ten) >= 0).map(t => t.id);
+        gvBao_(cfg, { x, popup: Array.from(new Set([x.giaoId, x.ctId].concat(x.ph, nhac))), tieuDe: me.ten + ' trao đổi: ' + x.ten, noiDung: nd.slice(0, 300) }, me.id);
+        return gvChiTiet_(g, x.ma, f, null, { msg: 'Đã gửi.' });
+      }
+      case 'nhac': {
+        if (!can.nhac) return deny();
+        const ck = 'gv_nhac_' + x.ma, c = CacheService.getScriptCache(); if (c.get(ck)) return { error: 'invalid', message: 'Đã nhắc trong 1 giờ qua.' };
+        c.put(ck, '1', 3600); log.push('Nhắc thực hiện'); msg = 'Đã nhắc ' + x.ct + '.';
+        bao.push({ popup: [x.ctId], tieuDe: 'Nhắc: ' + x.ten, noiDung: me.ten + ' nhắc việc' + (x.han ? ', hạn ' + gvDmyHm_(x.han) : '') + '.' });
+        break; }
+      case 'dunglap': {
+        if (!can.dungLap) return deny();
+        gvTatMau_(f, x.mau); log.push('Dừng lặp lại (không tạo kỳ mới)'); msg = 'Đã dừng lặp lại.';
+        break; }
+      default: return { error: 'bad_request' };
+    }
+    gvSave_(sh, x);
+    if (x.cha) gvDongBoCha_(sh, rows, x.cha, cfg, me);
+  } finally { if (lock) lock.releaseLock(); }
+  if (log.length) gvLog_(f, x.ma, me, 'Sự kiện', log.join('. '));
+  bao.forEach(p => gvBao_(cfg, Object.assign({ x }, p), me.id));
+  return gvChiTiet_(g, x.ma, f, null, { msg });
+}
+/** Cập nhật việc cha khi việc con thay đổi: tổng hợp tự hoàn thành; báo người chủ trì việc cha khi việc con hoàn thành */
+function gvDongBoCha_(sh, rows, chaMa, cfg, me) {
+  const cha = rows.find(r => r.ma === chaMa); if (!cha || !GV_MO.includes(cha.tt)) return;
+  const con = rows.filter(c => c.cha === chaMa && ![GV_ST.TC].includes(c.tt)), song = con.filter(c => c.tt !== GV_ST.HUY);
+  if (cha.loai === 'Tổng hợp' && song.length && song.every(c => c.tt === GV_ST.XONG)) {
+    cha.tt = GV_ST.XONG; cha.pct = 100; cha.bcLuc = song.map(c => c.bcLuc).sort().pop() || gvNow_(); cha.xongLuc = gvNow_(); gvSave_(sh, cha);
+    gvLog_(null, cha.ma, null, 'Sự kiện', 'Tất cả việc con đã hoàn thành → việc tổng hợp hoàn thành');
+    gvBao_(cfg, { x: cha, popup: [cha.ctId].concat(cha.td), tieuDe: 'Hoàn thành toàn bộ: ' + cha.ten, noiDung: song.length + ' việc con đã hoàn thành.' }, '');
+  } else if (cha.loai === 'Tổng hợp') { const p = gvPctCon_(cha, song); if (p !== cha.pct) { cha.pct = p; gvSave_(sh, cha); } }
+  const vua = con.find(c => c.tt === GV_ST.XONG && c.xongLuc === gvNow_());
+  if (vua && cha.loai !== 'Tổng hợp') gvBao_(cfg, { x: cha, popup: [cha.ctId], tieuDe: 'Việc con hoàn thành: ' + vua.ten, noiDung: vua.ct + ' đã hoàn thành phần việc trong ' + cha.ma + '.' }, me ? me.id : '');
+}
+
+/* ---------- Đính kèm ---------- */
+function apiGvUpload_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, ten = gvClean_(b.ten, 120).replace(/[\\/:*?"<>|]/g, '_') || 'tep', b64 = String(b.b64 || '');
+  const bytes = Utilities.base64Decode(b64); if (!bytes.length) return { error: 'invalid', message: 'File rỗng.' };
+  if (bytes.length > cfg.maxMb * 1048576) return { error: 'invalid', message: 'File quá ' + cfg.maxMb + ' MB.' };
+  const mime = /^[\w.+-]+\/[\w.+-]+$/.test(String(b.mime || '')) ? b.mime : 'application/octet-stream';
+  const fi = DriveApp.getFolderById(gvThuMuc_()).createFile(Utilities.newBlob(bytes, mime, Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmm') + '_' + me.id + '_' + ten));
+  fi.setDescription('uid:' + me.id);
+  return { ok: true, file: { id: fi.getId(), ten, kb: Math.round(bytes.length / 1024) } };
+}
+function apiGvFile_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const x = gvRows_(gvSheet_()).find(r => r.ma === String(b.ma || ''));
+  if (!x || !gvSees_(x, g.me) || !(x.dk || []).some(d => d.id === String(b.id))) return { error: 'not_found', message: 'Không tìm thấy file.' };
+  const fi = DriveApp.getFileById(String(b.id)), bl = fi.getBlob(); if (fi.getSize() > 20 * 1048576) return { error: 'invalid', message: 'File quá lớn để mở trên ứng dụng.' };
+  return { ok: true, ten: (x.dk.find(d => d.id === String(b.id)) || {}).ten || fi.getName(), mime: bl.getContentType(), b64: Utilities.base64Encode(bl.getBytes()) };
+}
+
+/* ---------- Việc định kỳ ---------- */
+function gvMauRows_(f) {
+  const sh = gvSheet_(f, GV_SH.DK), n = sh.getLastRow() - 1; if (n < 1) return [];
+  return sh.getRange(2, 1, n, GV_DK_HEAD.length).getValues().map((r, i) => ({ row: i + 2, ma: String(r[0]).trim(), ten: String(r[1]), nd: String(r[2]), giaoId: String(r[3]).trim(),
+    ct: String(r[4]).split(',').map(s => s.trim()).filter(Boolean), ph: String(r[5]).split(',').map(s => s.trim()).filter(Boolean), ut: String(r[6]) || 'Thường', lap: String(r[7]).trim(),
+    gio: String(r[8]).trim() || '17:00', hanCuoi: String(r[9]).trim().slice(0, 10), on: r[10] === true || /^(có|true|x)$/i.test(String(r[10])), mat: /^(có|x|true)$/i.test(String(r[11])) })).filter(m => m.ma);
+}
+function gvTaoMau_(f, o) {
+  const sh = gvSheet_(f, GV_SH.DK), p = PropertiesService.getScriptProperties(), n = Number(p.getProperty('GV_SEQ_DK') || 0) + 1; p.setProperty('GV_SEQ_DK', String(n));
+  const ma = 'DK-' + String(n).padStart(3, '0'), row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, GV_DK_HEAD.length).setValues([[ma, o.ten, o.nd, o.giaoId, o.ct.join(', '), o.ph.join(', '), o.ut, o.lap, o.han.slice(11, 16), o.han.slice(0, 10), true, o.mat ? 'Có' : '']]);
+  try { sh.getRange(row, 11).insertCheckboxes().setValue(true); } catch (e) {}
+  return ma;
+}
+function gvTatMau_(f, ma) { const m = gvMauRows_(f).find(z => z.ma === ma); if (m) gvSheet_(f, GV_SH.DK).getRange(m.row, 11).setValue(false); }
+/** Hạn kỳ kế tiếp sau ngày hạn trước (yyyy-mm-dd) */
+function gvKyKe_(lap, truoc, ngayLam) {
+  if (lap === 'Hằng tuần') return gvAddDay_(truoc, 7);
+  if (lap === 'Hằng tháng') { const p = truoc.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1], 1)), cuoi = new Date(Date.UTC(p[0], p[1] + 1, 0)).getUTCDate();
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(Math.min(p[2], cuoi)).padStart(2, '0'); }
+  let d = gvAddDay_(truoc, 1), k = 0; while (!ngayLam.includes(gvThu_(d)) && k++ < 7) d = gvAddDay_(d, 1); return d;
+}
+/** Tạo việc kỳ mới cho các mẫu đã qua hạn kỳ trước (chạy hằng ngày) */
+function gvTaoDinhKy_(cfg, f) {
+  const today = gvNow_().slice(0, 10), mau = gvMauRows_(f).filter(m => m.on && GV_LAP.includes(m.lap) && m.hanCuoi && today > m.hanCuoi);
+  if (!mau.length) return 0;
+  const users = loadData_().users, sh = gvSheet_(f), shDk = gvSheet_(f, GV_SH.DK); let tao = 0;
+  mau.forEach(m => {
+    const giao = users[m.giaoId]; if (!giao || giao.tt !== TT.ON) return;
+    let ke = gvKyKe_(m.lap, m.hanCuoi, cfg.ngayLam), k = 0; while (ke < today && k++ < 60) ke = gvKyKe_(m.lap, ke, cfg.ngayLam);   // bỏ các kỳ đã lỡ
+    const han = ke + ' ' + (/^\d{2}:\d{2}$/.test(m.gio) ? m.gio : '17:00'), me = gvActor_(giao, cfg), now = gvNow_();
+    const ct = m.ct.map(id => users[id]).filter(u => u && u.tt === TT.ON); if (!ct.length) return;
+    const mk = (u, extra) => Object.assign({ ma: gvSeq_(), cha: '', luc: now, giaoId: giao.id, giao: giao.hoTen, giaoPb: giao.pb, ten: m.ten, nd: m.nd, ut: GV_UT.includes(m.ut) ? m.ut : 'Thường', han, han0: han,
+      ctId: u.id, ct: u.hoTen, ctPb: u.pb, ph: m.ph.filter(id => users[id] && users[id].tt === TT.ON), td: (me.cap === 'gd' || me.cap === 'qt') ? gvPgdCua_(u.pb, cfg).filter(id => id !== giao.id) : [],
+      mat: m.mat, nguon: 'Định kỳ', loai: 'Việc', tt: GV_ST.MOI, pct: 0, dk: [], gh: 0, dn: null, mau: m.ma }, extra || {});
+    const list = [];
+    if (ct.length > 1) { const p = mk({ id: giao.id, hoTen: giao.hoTen, pb: giao.pb }, { loai: 'Tổng hợp', tt: GV_ST.LAM, nhan: now, td: [] }); list.push(p); ct.forEach(u => list.push(mk(u, { cha: p.ma }))); }
+    else list.push(mk(ct[0]));
+    gvAppend_(sh, list); shDk.getRange(m.row, 10).setValue(ke); tao += list.length;
+    gvLog_(f, list.map(x => x.ma), null, 'Sự kiện', 'Hệ thống tạo việc định kỳ (' + m.lap.toLowerCase() + ', mẫu ' + m.ma + '), hạn ' + gvDmyHm_(han));
+    list.filter(x => x.loai === 'Việc').forEach(x => gvBao_(cfg, { x, popup: [x.ctId], tieuDe: 'Việc định kỳ: ' + x.ten, noiDung: 'Kỳ mới, hạn ' + gvDmyHm_(han) + '. Người giao: ' + giao.hoTen + '.' }, ''));
+  });
+  return tao;
+}
+
+/* ---------- Lịch hằng ngày: định kỳ, nhắc hạn, bản tổng hợp sáng ---------- */
+function gvHangNgay() {
+  let cfg; try { cfg = gvConfig_(true); } catch (e) { return; }
+  const f = gvFile_(); let lock; try { lock = gvLock_(30000); } catch (e) { return; }
+  let tao = 0;
+  try { tao = gvTaoDinhKy_(cfg, f); } catch (e) { console.error('gv dinh ky', e); } finally { lock.releaseLock(); }
+  const now = gvNow_(), today = now.slice(0, 10);
+  if (!cfg.ngayLam.includes(gvThu_(today))) return;
+  const sh = gvSheet_(f), rows = gvRows_(sh), users = loadData_().users;
+  // 1) Nhắc hạn bằng popup theo mốc NHAC_TRUOC_NGAY (mỗi mốc 1 lần)
+  let nhac = 0;
+  rows.filter(x => [GV_ST.MOI, GV_ST.LAM].includes(x.tt) && x.loai !== 'Tổng hợp' && x.han).forEach(x => {
+    const con = gvSoNgay_(today, x.han); if (!cfg.nhacTruoc.includes(con)) return;
+    const tok = 'h' + con + '@' + x.han.slice(0, 10); if (x.nhac.split(',').includes(tok)) return;
+    x.nhac = (x.nhac ? x.nhac + ',' : '') + tok; sh.getRange(x.row, GC.NHAC + 1).setValue(x.nhac); nhac++;
+    gvBao_(cfg, { x, popup: [x.ctId], tieuDe: (con === 0 ? 'Đến hạn hôm nay: ' : 'Còn ' + con + ' ngày: ') + x.ten, noiDung: 'Hạn ' + gvDmyHm_(x.han) + ' · tiến độ ' + x.pct + '%. Người giao: ' + x.giao + '.' }, '');
+  });
+  // 2) Bản tổng hợp sáng: 1 email/người (quá hạn, đến hạn hôm nay, sắp đến hạn, chờ tôi duyệt)
+  let mail = 0;
+  if (cfg.tongHop && cfg.guiEmail) {
+    const per = {}, add = (id, k, x) => { (per[id] = per[id] || { qua: [], nay: [], sap: [], duyet: [] })[k].push(x); };
+    rows.forEach(x => {
+      if (!GV_MO.includes(x.tt) || x.loai === 'Tổng hợp') return;
+      if ([GV_ST.MOI, GV_ST.LAM, GV_ST.TRA].includes(x.tt) && x.han) { const q = gvQua_(x, now), con = gvSoNgay_(today, x.han);
+        if (q) add(x.ctId, 'qua', x); else if (con === 0) add(x.ctId, 'nay', x); else if (con > 0 && con <= 3) add(x.ctId, 'sap', x); }
+      if (x.tt === GV_ST.CHO || x.tt === GV_ST.DX || x.dn) add(x.giaoId, 'duyet', x);
+    });
+    const ids = Object.keys(per).filter(id => users[id] && users[id].tt === TT.ON && gvEmail_(users[id], cfg));
+    let left = 0; try { left = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    ids.slice(0, Math.max(0, left - 5)).forEach(id => {
+      const p = per[id], u = users[id]; if (!p.qua.length && !p.nay.length && !p.duyet.length && !p.sap.length) return;
+      try { MailApp.sendEmail({ to: gvEmail_(u, cfg), name: 'Giao việc – Không Gian Số', subject: '[Giao việc] Tổng hợp sáng ' + gvDmy_(today) + ': ' +
+          [p.qua.length ? p.qua.length + ' quá hạn' : '', p.nay.length ? p.nay.length + ' đến hạn hôm nay' : '', p.duyet.length ? p.duyet.length + ' chờ duyệt' : '', p.sap.length ? p.sap.length + ' sắp đến hạn' : ''].filter(Boolean).join(', '),
+        htmlBody: gvMailTongHop_(u, p, cfg, now) }); mail++; } catch (e) { console.error('gv tong hop', e); }
+    });
+  }
+  log_('', 'Hệ thống', 'Giao việc hằng ngày', GV_APP, 'Tạo ' + tao + ' việc định kỳ, nhắc ' + nhac + ', tổng hợp ' + mail + ' email', '');
+}
+function gvMailTongHop_(u, p, cfg, now) {
+  const e = gvEsc_, site = gvSite_(cfg), link = ma => site ? site.replace(/#.*$/, '') + '#giao-viec:' + encodeURIComponent(ma) : '';
+  const xh = u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị';
+  const sec = (tieuDe, mau, nen, l, meta) => !l.length ? '' : '<tr><td style="padding:12px 28px 4px"><div style="font-size:12px;font-weight:bold;letter-spacing:.8px;color:' + mau + '">' + tieuDe + ' (' + l.length + ')</div></td></tr>' +
+    l.slice(0, 15).map(x => '<tr><td style="padding:4px 28px"><a href="' + e(link(x.ma)) + '" style="display:block;text-decoration:none;background:' + nen + ';border-radius:10px;padding:10px 14px;color:#14324A">' +
+      '<b style="font-size:14.5px">' + e(x.ten) + '</b><br><span style="font-size:12.5px;color:' + mau + '">' + meta(x) + '</span></a></td></tr>').join('');
+  return '<div style="background:#E9EEF2;padding:20px 0;font-family:Arial,Helvetica,sans-serif;color:#14324A"><table role="presentation" width="600" align="center" cellspacing="0" cellpadding="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:12px;overflow:hidden">' +
+    '<tr><td style="background:#005993;padding:20px 28px;color:#ffffff"><div style="font-size:12px;letter-spacing:1px;color:#CFEAF8">TTG INSIDE · GIAO VIỆC · ' + e(gvDmy_(now)) + '</div><div style="font-size:21px;font-weight:bold;margin-top:6px">Chào ' + xh + ' ' + e(firstName_(u.hoTen)) + ', việc cần chú ý hôm nay</div></td></tr>' +
+    sec('QUÁ HẠN', '#A8123A', '#FDECEF', p.qua, x => 'Quá hạn ' + gvQua_(x, now) + ' ngày · hạn ' + e(gvDmyHm_(x.han)) + ' · ' + x.pct + '% · giao: ' + e(x.giao)) +
+    sec('ĐẾN HẠN HÔM NAY', '#8A4B00', '#FFF4E0', p.nay, x => 'Hạn ' + e(x.han.slice(11, 16)) + ' · ' + x.pct + '% · giao: ' + e(x.giao)) +
+    sec('CHỜ ' + xh.toUpperCase() + ' DUYỆT', '#005993', '#EAF6FD', p.duyet, x => (x.tt === GV_ST.DX ? (x.nguon === 'Nhờ phối hợp' ? 'Nhờ phối hợp' : 'Đề xuất') + ' của ' : x.dn ? (x.dn.loai === 'giahan' ? 'Xin gia hạn' : 'Xin trả lại') + ' · ' : 'Báo cáo kết quả · ') + e(x.ct)) +
+    sec('SẮP ĐẾN HẠN', '#24506F', '#F3F9FD', p.sap, x => 'Hạn ' + e(gvDmyHm_(x.han)) + ' · ' + x.pct + '%') +
+    (site ? '<tr><td style="padding:16px 28px 6px"><a href="' + e(site.replace(/#.*$/, '') + '#giao-viec') + '" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#005993;color:#ffffff;font-weight:bold;text-decoration:none;font-size:15px">Mở Giao việc</a></td></tr>' : '') +
+    '<tr><td style="padding:14px 28px;font-size:12px;color:#5B7186;border-top:1px solid #D3E3EE;background:#F3F9FD">Email tổng hợp gửi lúc ' + cfg.gioTongHop + ' các ngày làm việc – Không Gian Số Nội Bộ, VietinBank ' + e(cfg.tenCN) + '.</td></tr>' +
+    '<tr><td style="height:8px;line-height:8px;font-size:0;background-color:#005993;background-image:linear-gradient(100deg,#1BA9E1 0%,#12C2EE 32%,#0A7FB8 48%,#005993 58%,#3D4E86 66%,#8B3A5E 76%,#D71249 90%,#C21F2C 100%)">&nbsp;</td></tr></table></div>';
+}
+
+/* ---------- Khối "Việc hôm nay" trong Bản tin sáng ---------- */
+function apiGvHomNay_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const { cfg, me } = g, now = gvNow_(), today = now.slice(0, 10), rows = gvRows_(gvSheet_()).filter(x => GV_MO.includes(x.tt) && x.loai !== 'Tổng hợp');
+  const ld = GV_LD.includes(me.cap), pv = ld ? rows.filter(x => gvSees_(x, me)) : rows.filter(x => x.ctId === me.id);
+  const qua = pv.filter(x => gvQua_(x, now)), nay = pv.filter(x => [GV_ST.MOI, GV_ST.LAM].includes(x.tt) && x.han.slice(0, 10) === today && !gvQua_(x, now));
+  const duyet = rows.filter(x => x.giaoId === me.id && (x.tt === GV_ST.CHO || x.tt === GV_ST.DX || x.dn));
+  const pcMe = cfg.pc.find(p => p.id === me.id);
+  const pham = me.cap === 'gd' || me.cap === 'qt' ? 'Toàn chi nhánh' : me.cap === 'pgd' ? (pcMe ? pcMe.chucDanh.replace(/^Phó Giám đốc (phụ trách )?/, 'Khối PGĐ ') : 'Khối phụ trách') : ld ? me.pb : 'Việc của ' + (g.user.gt === 'Nữ' ? 'chị' : 'anh');
+  const rank = x => (x.ut === 'Khẩn' ? 0 : x.ut === 'Quan trọng' ? 1 : 2);
+  const it = l => l.map(x => ({ ma: x.ma, ten: x.mat && !gvInvolved_(x, me.id) ? 'Việc mật' : x.ten, ct: x.ct, pb: x.ctPb, han: x.han, pct: x.pct, qua: gvQua_(x, now), ut: x.ut, tt: x.tt, dn: x.dn ? x.dn.loai : '', nguon: x.nguon }));
+  return { ok: true, pham, quaHan: qua.length, homNay: nay.length, choDuyet: duyet.length,
+    qua: it(qua.sort((a, c) => rank(a) - rank(c) || c.han.localeCompare(a.han) * -1).slice(0, 5)), nay: it(nay.sort((a, c) => rank(a) - rank(c)).slice(0, 5)), duyet: it(duyet.slice(0, 5)) };
+}
+
+/* ---------- Dashboard, báo cáo (I020) ---------- */
+function gvKy_(b) {
+  const today = gvNow_().slice(0, 10), ok = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  let tu = ok(b.tu) ? b.tu : today.slice(0, 8) + '01', den = ok(b.den) ? b.den : today; if (den < tu) { const t = tu; tu = den; den = t; }
+  if (gvSoNgay_(tu, den) > 400) tu = gvAddDay_(den, -400);
+  return { tu, den };
+}
+/** Tính số liệu theo phạm vi: pham = cn | khoi | dv; khoi = id PGĐ hoặc 'gd'; dv = tên đơn vị */
+function gvSoLieu_(g, b) {
+  const { cfg, me } = g, now = gvNow_(), users = loadData_().users, ky = gvKy_(b);
+  let rows = gvRows_(gvSheet_()).filter(x => x.loai !== 'Tổng hợp' && x.tt !== GV_ST.TC && gvSees_(x, me));
+  const tatCa = gvTatCaDonVi_(), khois = [];
+  const gdPc = cfg.pc.filter(p => cfg.vtGD.includes((users[p.id] || {}).vt)), pgdPc = cfg.pc.filter(p => !cfg.vtGD.includes((users[p.id] || {}).vt));
+  const gdDv = []; gdPc.forEach(p => p.donVi.forEach(d => { if (!gdDv.includes(d)) gdDv.push(d); }));
+  khois.push({ id: 'gd', ten: 'GĐ trực tiếp', dv: gdDv.concat(gdDv.includes('Ban Giám đốc') ? [] : ['Ban Giám đốc']) });
+  pgdPc.forEach(p => khois.push({ id: p.id, ten: p.chucDanh.replace(/^Phó Giám đốc phụ trách /, 'PGĐ ').replace(/^Phó Giám đốc /, 'PGĐ '), dv: p.donVi.slice() }));
+  const conLai = tatCa.filter(d => !khois.some(k => k.dv.includes(d))); if (conLai.length) khois.push({ id: 'khac', ten: 'Đơn vị khác', dv: conLai });
+  let pham = String(b.pham || ''), dvSel = [], nhan = '';
+  const khoiMe = me.cap === 'pgd' ? khois.find(k => k.id === me.id) : null;
+  if (me.cap === 'tp' || me.cap === 'pp') { pham = 'dv'; b.dv = me.pb; }
+  if (me.cap === 'pgd' && pham === 'cn') pham = 'khoi';
+  if (pham === 'dv') { const d = String(b.dv || ''); dvSel = me.dv.includes(d) || me.cap === 'gd' || me.cap === 'qt' ? [d] : [me.pb]; nhan = dvSel[0]; }
+  else if (pham === 'khoi') { const k = me.cap === 'pgd' ? khoiMe : khois.find(z => z.id === String(b.khoi)) || khois[0]; dvSel = k ? k.dv : []; nhan = k ? (k.id === 'gd' ? 'Khối GĐ trực tiếp' : 'Khối ' + k.ten) : ''; }
+  else { pham = 'cn'; dvSel = tatCa.concat(tatCa.includes('Ban Giám đốc') ? [] : ['Ban Giám đốc']); nhan = 'Toàn chi nhánh'; }
+  rows = rows.filter(x => dvSel.includes(x.ctPb));
+  const inKy = s => s && s.slice(0, 10) >= ky.tu && s.slice(0, 10) <= ky.den;
+  const st = l => { const giao = l.filter(x => inKy(x.luc)), xong = l.filter(x => x.tt === GV_ST.XONG && inKy(x.xongLuc)), dh = xong.filter(gvDungHan_);
+    const mo = l.filter(x => [GV_ST.MOI, GV_ST.LAM, GV_ST.CHO, GV_ST.TRA, GV_ST.DUNG].includes(x.tt)), qua = l.filter(x => gvQua_(x, now)), sao = xong.filter(x => x.sao);
+    const xl = xong.filter(x => x.bcLuc && x.luc).map(x => (gvMs_(x.bcLuc) - gvMs_(x.luc)) / 864e5);
+    return { giao: giao.length, xong: xong.length, dungHan: dh.length, tyLe: xong.length ? Math.round(dh.length / xong.length * 100) : null, dangLam: mo.length, quaHan: qua.length,
+      quaKhan: qua.filter(x => x.ut === 'Khẩn').length, tbXuLy: xl.length ? Math.round(xl.reduce((s, v) => s + v, 0) / xl.length * 10) / 10 : null,
+      sao: sao.length ? Math.round(sao.reduce((s, x) => s + x.sao, 0) / sao.length * 10) / 10 : null, giaHan: giao.reduce((s, x) => s + (x.gh || 0), 0),
+      gdTrucTiep: mo.filter(x => cfg.vtGD.includes((users[x.giaoId] || {}).vt)).length };
+  };
+  const tong = st(rows);
+  const theoKhoi = pham === 'cn' ? khois.map(k => Object.assign({ id: k.id, ten: k.ten, dv: k.dv }, st(rows.filter(x => k.dv.includes(x.ctPb))))).filter(k => k.giao || k.dangLam || k.xong) : [];
+  const theoDv = dvSel.map(d => Object.assign({ ten: d }, st(rows.filter(x => x.ctPb === d)))).filter(d => d.giao || d.dangLam || d.xong).sort((a, c) => (c.tyLe === null ? -1 : c.tyLe) - (a.tyLe === null ? -1 : a.tyLe));
+  const ids = Array.from(new Set(rows.map(x => x.ctId)));
+  const theoCb = ids.map(id => { const l = rows.filter(x => x.ctId === id), mo = l.filter(x => [GV_ST.MOI, GV_ST.LAM, GV_ST.CHO, GV_ST.TRA].includes(x.tt));
+    return Object.assign({ id, ten: (users[id] || {}).hoTen || id, pb: (users[id] || {}).pb || '', vt: (users[id] || {}).vt || '', tai: mo.reduce((s, x) => s + (x.ut === 'Khẩn' ? 3 : x.ut === 'Quan trọng' ? 2 : 1), 0) }, st(l)); })
+    .filter(c => c.giao || c.dangLam || c.xong).sort((a, c) => c.tai - a.tai || c.dangLam - a.dangLam);
+  const tuan = []; for (let k = 7; k >= 0; k--) { const den = gvAddDay_(ky.den, -7 * k), tu = gvAddDay_(den, -6), l = rows.filter(x => x.tt === GV_ST.XONG && x.xongLuc.slice(0, 10) >= tu && x.xongLuc.slice(0, 10) <= den);
+    tuan.push({ tu, den, xong: l.length, tyLe: l.length ? Math.round(l.filter(gvDungHan_).length / l.length * 100) : null }); }
+  const rank = x => (x.ut === 'Khẩn' ? 0 : x.ut === 'Quan trọng' ? 1 : 2);
+  const ds = l => l.map(x => ({ ma: x.ma, ten: x.ten, ut: x.ut, ct: x.ct, pb: x.ctPb, giao: x.giao, han: x.han, pct: x.pct, qua: gvQua_(x, now), tt: x.tt, xongLuc: x.xongLuc, bcLuc: x.bcLuc, dungHan: gvDungHan_(x), sao: x.sao, gh: x.gh, luc: x.luc, dn: x.dn ? x.dn.loai : '' }));
+  return { ky, pham, nhan, dvSel, tong, theoKhoi, theoDv, theoCb, tuan, khois: khois.map(k => ({ id: k.id, ten: k.ten })),
+    quaHan: ds(rows.filter(x => gvQua_(x, now)).sort((a, c) => rank(a) - rank(c) || gvQua_(c, now) - gvQua_(a, now))),
+    xong: ds(rows.filter(x => x.tt === GV_ST.XONG && inKy(x.xongLuc)).sort((a, c) => c.xongLuc.localeCompare(a.xongLuc))),
+    moi: ds(rows.filter(x => inKy(x.luc)).sort((a, c) => c.luc.localeCompare(a.luc))), rows };
+}
+function apiGvDash_(b) {
+  const g = gvGuard_(b, GV_APP_DH); if (g.error) return g;
+  const d = gvSoLieu_(g, b), me = g.me; delete d.rows;
+  d.quaHan = d.quaHan.slice(0, 30); d.xong = d.xong.slice(0, 30); d.moi = d.moi.slice(0, 30);
+  return Object.assign({ ok: true, now: gvNow_(), me: { cap: me.cap, pb: me.pb, dv: me.dv }, ai: gvAiOn_(g.cfg), tatCaDv: me.cap === 'gd' || me.cap === 'qt' ? gvTatCaDonVi_() : me.dv }, d);
+}
+function apiGvBc_(b) {
+  const g = gvGuard_(b, GV_APP_DH); if (g.error) return g;
+  const d = gvSoLieu_(g, b), cfg = g.cfg, loai = ['tuan', 'ky', 'kpi'].includes(b.loai) ? b.loai : 'tuan'; delete d.rows;
+  if (b.dinhDang !== 'pdf') return Object.assign({ ok: true, loai }, d);
+  const e = gvEsc_, td = 'border:1px solid #9fb3c4;padding:4px 6px;font-size:10.5px;vertical-align:top', th = td + ';background:#DEEAF6;font-weight:bold;text-align:center';
+  const pc = v => v === null || v === undefined ? '–' : v + '%', so = v => v === null || v === undefined ? '–' : String(v).replace('.', ',');
+  const bang = (heads, rows) => '<table style="border-collapse:collapse;width:100%"><tr>' + heads.map(h => '<th style="' + th + '">' + h + '</th>').join('') + '</tr>' +
+    (rows.length ? rows.map(r => '<tr>' + r.map((c, i) => '<td style="' + td + (i && typeof c !== 'string' ? ';text-align:right' : '') + '">' + (typeof c === 'string' ? c : so(c)) + '</td>').join('') + '</tr>').join('') :
+      '<tr><td colspan="' + heads.length + '" style="' + td + ';text-align:center">Không có</td></tr>') + '</table>';
+  const h3 = t => '<h3 style="font-size:13px;color:#005993;margin:14px 0 6px">' + t + '</h3>';
+  const t = d.tong, tieuDe = loai === 'kpi' ? 'BÁO CÁO ĐÁNH GIÁ THỰC HIỆN NHIỆM VỤ THEO CÁN BỘ' : loai === 'tuan' ? 'BÁO CÁO GIAO BAN – TÌNH HÌNH THỰC HIỆN NHIỆM VỤ ĐƯỢC GIAO' : 'BÁO CÁO TÌNH HÌNH THỰC HIỆN NHIỆM VỤ ĐƯỢC GIAO';
+  let k = 0; const muc = s => (++k) + '. ' + s;
+  let html = '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:14mm 12mm}body{font-family:Arial,sans-serif;color:#14324A}</style></head><body>' +
+    '<table style="width:100%"><tr><td style="font-size:11px;line-height:1.4"><b>NGÂN HÀNG TMCP CÔNG THƯƠNG VIỆT NAM</b><br><b>' + e(cfg.tenCN) + '</b></td><td style="text-align:right;font-size:11px;vertical-align:top">Ngày xuất: ' + gvDmy_(gvNow_()) + '</td></tr></table>' +
+    '<h2 style="text-align:center;font-size:15.5px;margin:16px 0 4px">' + tieuDe + '</h2><p style="text-align:center;margin:0 0 12px;font-size:12px">' + e(d.nhan) + ' · từ ' + gvDmy_(d.ky.tu) + ' đến ' + gvDmy_(d.ky.den) + '</p>' +
+    h3(muc('Tổng quan')) + '<p style="font-size:12px;line-height:1.6;margin:0">Việc giao trong kỳ: <b>' + t.giao + '</b> · Hoàn thành trong kỳ: <b>' + t.xong + '</b> (đúng hạn ' + t.dungHan + ', tỷ lệ <b>' + pc(t.tyLe) + '</b>)<br>' +
+    'Đang thực hiện: <b>' + t.dangLam + '</b> · Quá hạn: <b style="color:#A8123A">' + t.quaHan + '</b>' + (t.quaKhan ? ' (' + t.quaKhan + ' việc khẩn)' : '') + ' · Thời gian xử lý trung bình: ' + so(t.tbXuLy) + ' ngày · Chất lượng: ' + so(t.sao) + '/5 sao · Số lần gia hạn: ' + t.giaHan + '</p>';
+  if (loai !== 'kpi') {
+    if (d.theoKhoi.length) html += h3(muc('Theo khối phụ trách')) + bang(['Khối', 'Giao trong kỳ', 'Hoàn thành', 'Đúng hạn', 'Tỷ lệ', 'Đang làm', 'Quá hạn'], d.theoKhoi.map(r => [e(r.ten), r.giao, r.xong, r.dungHan, pc(r.tyLe), r.dangLam, r.quaHan]));
+    html += h3(muc('Theo đơn vị')) + bang(['Đơn vị', 'Giao trong kỳ', 'Hoàn thành', 'Đúng hạn', 'Tỷ lệ', 'Đang làm', 'Quá hạn'], d.theoDv.map(r => [e(r.ten), r.giao, r.xong, r.dungHan, pc(r.tyLe), r.dangLam, r.quaHan]));
+    html += h3(muc('Việc quá hạn')) + bang(['Mã', 'Tên việc', 'Ưu tiên', 'Chủ trì / đơn vị', 'Hạn', 'Quá', 'Tiến độ'], d.quaHan.slice(0, 60).map(r => [e(r.ma), e(r.ten), e(r.ut), e(r.ct) + '<br>' + e(r.pb), gvDmyHm_(r.han), r.qua + ' ngày', r.pct + '%']));
+    html += h3(muc('Việc hoàn thành trong kỳ')) + bang(['Mã', 'Tên việc', 'Chủ trì / đơn vị', 'Hạn', 'Báo cáo lúc', 'Đúng hạn', 'Sao'], d.xong.slice(0, 80).map(r => [e(r.ma), e(r.ten), e(r.ct) + '<br>' + e(r.pb), gvDmyHm_(r.han), gvDmyHm_(r.bcLuc), r.dungHan ? 'Có' : 'Không', r.sao ? r.sao : '']));
+  }
+  if (loai === 'kpi' || d.pham === 'dv') html += h3(muc('Theo cán bộ')) + bang(['Cán bộ', 'Đơn vị', 'Giao trong kỳ', 'Hoàn thành', 'Tỷ lệ đúng hạn', 'Đang làm', 'Quá hạn', 'Xử lý TB (ngày)', 'Sao TB', 'Gia hạn'],
+    d.theoCb.map(r => [e(r.ten), e(r.pb), r.giao, r.xong, pc(r.tyLe), r.dangLam, r.quaHan, r.tbXuLy, r.sao, r.giaHan]));
+  const ai = gvClean_(String(b.aiText || '').replace(/\r/g, ''), 6000);
+  if (ai) html += h3(muc('Nhận định của Trợ lý AI')) + '<div style="font-size:11.5px;line-height:1.55;white-space:pre-line;border:1px solid #CBE2F0;background:#F6FAFD;padding:8px 10px">' + e(ai) + '</div><p style="font-size:9.5px;color:#555;margin:4px 0 0">Nội dung do AI tổng hợp từ số liệu giao việc, cần lãnh đạo kiểm tra trước khi sử dụng.</p>';
+  html += '<table style="width:100%;margin-top:18px;font-size:12px"><tr><td></td><td style="text-align:center;width:45%"><b>NGƯỜI LẬP</b><br><br><br><br>' + e(g.user.hoTen) + '</td></tr></table></body></html>';
+  const pdf = Utilities.newBlob(html, 'text/html', 'bc.html').getAs('application/pdf');
+  log_(g.me.id, g.me.ten, 'Xuất báo cáo giao việc', GV_APP_DH, d.nhan + ' ' + d.ky.tu + '→' + d.ky.den, '');
+  return { ok: true, name: 'Bao_cao_giao_viec_' + d.ky.tu.split('-').reverse().join('-') + '_' + d.ky.den.split('-').reverse().join('-') + '.pdf', pdf: Utilities.base64Encode(pdf.getBytes()) };
+}
+
+/* ---------- AI ---------- */
+function gvAiGuard_(g) {
+  if (!gvAiOn_(g.cfg)) return { error: 'ai_off', message: 'AI đang tắt (AI_BAT ở GV_CauHinh) hoặc chưa có khóa ANTHROPIC_API_KEY.' };
+  const lim = aiLimit_(PropertiesService.getScriptProperties()); if (lim) return Object.assign(lim, { message: lim.error === 'daily_limit' ? 'Đã hết lượt AI trong ngày.' : 'AI đang bận, thử lại sau 1 phút.' });
+  return null;
+}
+function gvAi_(g, payload) {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  return aiFetch_(key, Object.assign({ model: g.cfg.aiModel, max_tokens: 2000 }, payload));
+}
+/** Tách việc từ kết luận cuộc họp */
+function apiGvAiTach_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const no = gvAiGuard_(g); if (no) return no;
+  const { cfg, me } = g, text = gvClean_(String(b.text || '').replace(/\r/g, ''), 8000);
+  if (text.length < 20) return { error: 'invalid', message: 'Dán nội dung kết luận cuộc họp (ít nhất vài câu).' };
+  const all = gvNguoi_(cfg), duoc = all.filter(t => gvCanAssign_(me, t, cfg)); if (!duoc.length) return { error: 'forbidden', message: 'Tài khoản không giao việc được.' };
+  const today = gvNow_().slice(0, 10), thu = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][gvThu_(today) - 1];
+  const ds = duoc.map(t => t.id + ' | ' + t.ten + ' | ' + t.vt + ' | ' + t.pb).join('\n');
+  const tool = { name: 'de_xuat_viec', description: 'Danh sách công việc tách từ kết luận cuộc họp', input_schema: { type: 'object', properties: { viec: { type: 'array', items: { type: 'object', properties: {
+    ten: { type: 'string', description: 'Tên việc ngắn gọn, bắt đầu bằng động từ, tối đa 120 ký tự' }, noiDung: { type: 'string', description: 'Yêu cầu kết quả cụ thể, giữ nguyên ý kết luận' },
+    chuTri: { type: 'array', items: { type: 'string' }, description: 'ID người chủ trì lấy ĐÚNG trong danh sách (nhiều đơn vị → nhiều ID)' },
+    han: { type: 'string', description: 'yyyy-mm-dd hoặc rỗng nếu kết luận không nêu hạn' }, uuTien: { type: 'string', enum: GV_UT }, lap: { type: 'string', enum: [''].concat(GV_LAP) },
+    ghiChu: { type: 'string', description: 'Lưu ý cho lãnh đạo khi không xác định được người hoặc hạn; rỗng nếu không có' } }, required: ['ten', 'chuTri', 'han', 'uuTien', 'lap'] } } }, required: ['viec'] } };
+  const sys = 'Bạn là thư ký điều hành của VietinBank ' + cfg.tenCN + '. Đọc kết luận cuộc họp và tách thành từng công việc giao cho người trong danh sách.\n' +
+    'Quy tắc:\n- Chỉ dùng ID có trong danh sách. Giao cho đơn vị (VD "P.HTTD", "Phòng Bán lẻ", "các PGD") thì chọn Trưởng phòng của đơn vị đó; nhiều đơn vị → nhiều ID.\n' +
+    '- Không xác định được người: chuTri = [] và ghi ghiChu.\n- Hạn: quy về ngày cụ thể (hôm nay ' + thu + ' ' + today + '). "Hằng tuần thứ Hai" → lap Hằng tuần, han = thứ Hai gần nhất sắp tới.\n' +
+    '- Ưu tiên: Khẩn khi có "khẩn, gấp, ngay"; Quan trọng khi có chỉ đạo của Giám đốc/hội sở hoặc chỉ tiêu; còn lại Thường.\n- Không bịa việc ngoài kết luận. Không đưa thông tin khách hàng.';
+  const r = gvAi_(g, { max_tokens: 3000, system: sys, tools: [tool], tool_choice: { type: 'tool', name: 'de_xuat_viec' },
+    messages: [{ role: 'user', content: 'DANH SÁCH NGƯỜI ĐƯỢC GIAO (ID | họ tên | vai trò | đơn vị):\n' + ds + '\n\nKẾT LUẬN CUỘC HỌP:\n' + text }] });
+  if (r.error) return r;
+  let v = r.tool; if (!v) { try { const a = r.text.indexOf('{'), z = r.text.lastIndexOf('}'); v = JSON.parse(r.text.slice(a, z + 1)); } catch (e) { v = null; } }
+  if (!v || !Array.isArray(v.viec)) return { error: 'invalid_json', message: 'AI chưa trả kết quả đúng dạng, thử lại.' };
+  const ok = {}; duoc.forEach(t => ok[t.id] = t);
+  const items = v.viec.slice(0, 30).map(x => ({ ten: gvClean_(x.ten, 200), noiDung: gvClean_(x.noiDung, 2000), chuTri: (x.chuTri || []).map(String).filter(id => ok[id]).slice(0, 20),
+    han: gvHan_(x.han) ? gvHan_(x.han).slice(0, 10) : '', uuTien: GV_UT.includes(x.uuTien) ? x.uuTien : 'Thường', lap: GV_LAP.includes(x.lap) ? x.lap : '', ghiChu: gvClean_(x.ghiChu, 300) })).filter(x => x.ten.length >= 3);
+  log_(me.id, me.ten, 'AI tách việc từ kết luận họp', GV_APP, items.length + ' việc', '');
+  return { ok: true, items };
+}
+/** AI tóm tắt tiến độ 1 việc (lưu vào cột AI tóm tắt) */
+function apiGvAiTomTat_(b) {
+  const g = gvGuard_(b, GV_APP); if (g.error) return g;
+  const f = gvFile_(), sh = gvSheet_(f), rows = gvRows_(sh), x = rows.find(r => r.ma === String(b.ma || ''));
+  if (!x || !gvSees_(x, g.me)) return { error: 'not_found', message: 'Không tìm thấy việc.' };
+  if (x.mat) return { error: 'forbidden', message: 'Việc mật không gửi AI.' };
+  const no = gvAiGuard_(g); if (no) return no;
+  const td = gvTraoDoi_(f, x.ma).slice(-40).map(t => t.luc + ' ' + t.ten + ' [' + t.loai + ']: ' + t.nd).join('\n');
+  const con = rows.filter(c => c.cha === x.ma && c.tt !== GV_ST.TC).map(c => '- ' + c.ma + ' ' + c.ten + ' | ' + c.ct + ' | ' + c.tt + ' | ' + c.pct + '% | hạn ' + c.han).join('\n');
+  const now = gvNow_();
+  const r = gvAi_(g, { max_tokens: 500, system: 'Bạn tóm tắt tiến độ công việc cho lãnh đạo ngân hàng. Viết 2–4 câu tiếng Việt, văn phong hành chính, nêu: đã làm được gì, vướng mắc gì, việc cần lãnh đạo quyết định (nếu có), nguy cơ trễ hạn. Ngày dạng dd/mm/yyyy. Không thêm thông tin ngoài dữ liệu.',
+    messages: [{ role: 'user', content: 'Hôm nay: ' + now + '\nViệc ' + x.ma + ': ' + x.ten + '\nNội dung: ' + x.nd + '\nNgười giao: ' + x.giao + ' | Chủ trì: ' + x.ct + ' (' + x.ctPb + ') | Ưu tiên: ' + x.ut +
+      '\nHạn: ' + (x.han || 'không đặt') + (x.gh ? ' (đã gia hạn ' + x.gh + ' lần, hạn đầu ' + x.han0 + ')' : '') + ' | Trạng thái: ' + x.tt + ' | Tiến độ: ' + x.pct + '%' + (x.kq ? '\nKết quả báo cáo: ' + x.kq : '') +
+      (con ? '\nViệc con:\n' + con : '') + '\nTrao đổi, sự kiện:\n' + (td || '(chưa có)') }] });
+  if (r.error) return r;
+  const text = gvClean_(r.text, 1500); if (!text) return { error: 'upstream_error', message: 'AI chưa trả lời, thử lại.' };
+  try { const l = gvLock_(); try { sh.getRange(x.row, GC.AI + 1, 1, 2).setValues([[text, now]]); } finally { l.releaseLock(); } } catch (e) {}
+  return { ok: true, text, luc: now };
+}
+/** Trợ lý AI điều hành: trả lời câu hỏi trên số liệu giao việc trong phạm vi lãnh đạo được xem */
+function apiGvAiHoi_(b) {
+  const g = gvGuard_(b, GV_APP_DH); if (g.error) return g;
+  const no = gvAiGuard_(g); if (no) return no;
+  const msgs = sanitize_(b.messages); if (!msgs.length) return { error: 'bad_request' };
+  const d = gvSoLieu_(g, b), now = gvNow_(), rows = d.rows.filter(x => !x.mat).slice(-400);
+  const data = rows.map(x => [x.ma, x.ten.slice(0, 90), x.ctPb, x.ct, x.giao, x.ut, x.tt, x.pct, x.luc.slice(0, 10), x.han.slice(0, 10), x.bcLuc.slice(0, 10), x.xongLuc.slice(0, 10), gvQua_(x, now), x.gh, x.sao || '', x.nguon].join(' | ')).join('\n');
+  const tool = { name: 'tra_loi', description: 'Câu trả lời cho lãnh đạo', input_schema: { type: 'object', properties: {
+    traLoi: { type: 'string', description: 'Trả lời tiếng Việt ngắn gọn, số liệu cụ thể, có thể gạch đầu dòng "- "' },
+    bieuDo: { type: 'object', description: 'Biểu đồ cột ngang khi so sánh nhiều đơn vị/cán bộ; bỏ trống nếu không cần', properties: { tieuDe: { type: 'string' }, donVi: { type: 'string', enum: ['%', 'việc', 'ngày', 'sao'] },
+      muc: { type: 'array', items: { type: 'object', properties: { nhan: { type: 'string' }, giaTri: { type: 'number' }, noiBat: { type: 'boolean' } }, required: ['nhan', 'giaTri'] } } } },
+    maViec: { type: 'array', items: { type: 'string' }, description: 'Mã việc liên quan (tối đa 10)' }, goiY: { type: 'string', description: 'Một gợi ý điều hành ngắn (nếu phù hợp)' } }, required: ['traLoi'] } };
+  const sys = 'Bạn là Trợ lý điều hành giao việc của VietinBank ' + g.cfg.tenCN + ', trả lời lãnh đạo dựa DUY NHẤT trên dữ liệu được cung cấp. Hôm nay ' + now + '. Phạm vi: ' + d.nhan + ', kỳ ' + d.ky.tu + ' → ' + d.ky.den + '.\n' +
+    'Định nghĩa: đúng hạn = báo cáo kết quả trước hoặc đúng hạn; quá hạn = chưa xong và đã qua hạn. Ngày viết dd/mm/yyyy. Không bịa số liệu; thiếu dữ liệu thì nói rõ. Văn phong hành chính – ngân hàng, ngắn gọn.\n' +
+    'TỔNG HỢP: ' + JSON.stringify(d.tong) + '\nTHEO ĐƠN VỊ: ' + JSON.stringify(d.theoDv.map(x => ({ dv: x.ten, giao: x.giao, xong: x.xong, tyLe: x.tyLe, dangLam: x.dangLam, quaHan: x.quaHan }))) +
+    '\nDANH SÁCH VIỆC (mã | tên | đơn vị | chủ trì | người giao | ưu tiên | trạng thái | % | ngày giao | hạn | ngày báo cáo | ngày xong | số ngày quá hạn | số lần gia hạn | sao | nguồn):\n' + data;
+  const r = gvAi_(g, { max_tokens: 1800, system: sys, tools: [tool], tool_choice: { type: 'tool', name: 'tra_loi' }, messages: msgs });
+  if (r.error) return r;
+  const v = r.tool || { traLoi: r.text };
+  const bd = v.bieuDo && Array.isArray(v.bieuDo.muc) && v.bieuDo.muc.length ? { tieuDe: gvClean_(v.bieuDo.tieuDe, 120), donVi: String(v.bieuDo.donVi || ''), muc: v.bieuDo.muc.slice(0, 15).map(m => ({ nhan: gvClean_(m.nhan, 60), giaTri: Number(m.giaTri) || 0, noiBat: !!m.noiBat })) } : null;
+  log_(g.me.id, g.me.ten, 'Hỏi Trợ lý AI điều hành', GV_APP_DH, String(msgs[msgs.length - 1].content).slice(0, 120), '');
+  return { ok: true, traLoi: gvClean_(v.traLoi, 4000).replace(/ - /g, '\n- '), bieuDo: bd, maViec: (v.maViec || []).map(String).filter(m => rows.some(x => x.ma === m)).slice(0, 10), goiY: gvClean_(v.goiY, 400) };
 }
