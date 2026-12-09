@@ -20,6 +20,18 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 | Thanh toán – Kế toán | Tra cứu hóa đơn (I018) | Chọn nhiều hóa đơn PDF/XML, tự đọc MST, ký hiệu, số, tổng tiền; chạm để chép khi tra cứu trên trang Thuế; gắn và cắt gọn ảnh kết quả; xuất zip mỗi hóa đơn 1 thư mục |
 | Mã QR | Tạo QR theo yêu cầu | Biểu mẫu tạo mã: đường link, gọi điện, tin nhắn, email, danh thiếp, văn bản; ô nhập tự nhận dạng |
 
+
+## v2.10.0 · 09/12/2026 – Tăng tốc, Lịch nghỉ điện toán (I021), khối Việc hôm nay
+**Máy chủ (Code.gs):** dán đè, chạy menu *Cài đặt tăng tốc* rồi *Cài đặt / cập nhật Lịch nghỉ điện toán (I021)*, Triển khai → Phiên bản mới.
+- Bộ nhớ đệm 6 giờ + trình kích hoạt `hamNong` làm mới mỗi 10 phút (6h–20h, chỉnh ở sheet HeThong) → đăng nhập và mở màn hình không phải mở lại các file cấu hình.
+- Đăng nhập: ghi "Đăng nhập gần nhất" theo lô, bộ đếm không khóa; NhatKy giữ 5.000 dòng, dòng cũ chuyển sang file KhongGianSoNoiBo_NhatKy_LuuTru lúc 21 giờ.
+- Chống ghi trùng khi máy gửi lại (`_rid`); menu *Xem tốc độ phản hồi (6 giờ gần nhất)*.
+- Nền tảng dữ liệu lớn cho Kiểm kê: `dsSnapshot_` (ảnh chụp có phiên bản, đệm chia mảnh), `dsAppendBatch_` (ghi lô chống trùng).
+**Trang (index.html):** tự thử lại khi mạng chập chờn/máy chủ quá tải, báo "đang kết nối" khi chờ lâu; đánh thức máy chủ ngay ở màn hình đăng nhập; cấu hình ít đổi dùng ngay bản trên máy; `TTGStore`/`TTGData`/`TTGOutbox` (IndexedDB + hàng đợi gửi lô) cho Kiểm kê.
+- Thông báo đỏ dưới nút Đăng xuất khi cán bộ điện toán nghỉ (chớp 10 lần rồi giữ nguyên; tự cập nhật ≤ 1 phút).
+- Màn hình *Lịch nghỉ điện toán* (nhóm Hệ thống).
+- Khối *Việc hôm nay* chuyển lên trang chủ, ngay dưới thẻ Bản tin sáng, nền riêng.
+
 ## Cấu trúc thư mục
 
 ```

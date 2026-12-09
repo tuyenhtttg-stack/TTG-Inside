@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.9.0 · 09/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.10.0 · 09/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -23,6 +23,7 @@
  *   TA_SHEET_ID        : (v1.6.0) ID file cấu hình thẻ ATM KhongGianSoNoiBo_TheATM (tự tạo khi chạy Cài đặt Thẻ ATM máy thu)
  *   SCT_SHEET_ID, SCT_TMP_ID : (v2.0.0) file sổ công tác và file tạm dựng Bảng chấm công PDF (tự tạo khi chạy Cài đặt Sổ công tác)
  *   DX_SHEET_ID        : (v2.7.0) ID file đặt xe KhongGianSoNoiBo_DatXe (tự tạo khi chạy Cài đặt Đặt xe công tác)
+ *   NK_SHEET_ID        : (v2.10.0) file lưu trữ nhật ký cũ KhongGianSoNoiBo_NhatKy_LuuTru (tự tạo lúc 21 giờ khi NhatKy vượt NK_GIU_DONG)
  *   GV_SHEET_ID, GV_FOLDER_ID, GV_SEQ : (v2.9.0) file giao việc KhongGianSoNoiBo_GiaoViec, thư mục file đính kèm, số thứ tự mã việc (tự tạo khi chạy Cài đặt Giao việc)
  *   UQ_SHEET_ID, UQ_FOLDER_ID : (v1.9.0) file cấu hình + sổ giấy ủy quyền và thư mục lưu PDF (tự tạo khi chạy Cài đặt Giấy ủy quyền)
  * Manifest appsscript.json (v1.9.0) khai báo quyền tối thiểu; Drive cần quyền ghi (drive) để lưu file PDF giấy ủy quyền vào thư mục riêng.
@@ -46,7 +47,7 @@ const APP_RE = /^I\d{3}$/;
 // Chặn đoán thử
 const DEVICE_MAX_FAIL = 5, DEVICE_LOCK_MIN = 15;
 const GLOBAL_MAX_FAIL = 30, GLOBAL_WINDOW_MIN = 10, GLOBAL_SUSPEND_MIN = 15;
-const CACHE_KEY = 'kgs_data_v1', CACHE_SEC = 120;
+const CACHE_KEY = 'kgs_data_v2', CACHE_SEC = 21600; // v2.10.0: đệm 6 giờ, trình kích hoạt hamNong làm mới chủ động
 
 /* =====================================================================
    PHẦN 1 – QUẢN TRỊ TRONG SHEET
@@ -73,6 +74,8 @@ function onOpen() {
     .addItem('Cài đặt Tra cứu hóa đơn (I018) + gửi thông báo', 'caiDatTraCuuHoaDon')
     .addItem('Cài đặt / cập nhật Giao việc (I019, I020)', 'caiDatGiaoViec')
     .addItem('Chạy ngay: việc định kỳ, nhắc hạn, tổng hợp sáng giao việc', 'gvHangNgay')
+    .addItem('Cài đặt / cập nhật Lịch nghỉ điện toán (I021)', 'caiDatNghiPhep')
+    .addItem('Cài đặt tăng tốc (làm mới bộ nhớ đệm định kỳ)', 'caiDatTangToc')
     .addItem('Mở Thiệp chúc mừng cho tất cả cán bộ + gửi thông báo', 'moThiepChoTatCa')
     .addItem('Mở dịp thiệp mới + gửi thông báo', 'moDipThiepMoi')
     .addItem('Gửi thử thông báo popup cho tôi…', 'tbGuiThu')
@@ -82,6 +85,7 @@ function onOpen() {
     .addItem('Áp dụng lại quyền theo vai trò (tất cả)', 'apDungLaiVaiTro')
     .addSeparator()
     .addItem('Thống kê truy cập', 'xemThongKe')
+    .addItem('Xem tốc độ phản hồi (6 giờ gần nhất)', 'xemTocDo')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -129,6 +133,8 @@ function caiDatBanDau() {
 function onEdit(e) {
   try {
     const s = e.range.getSheet(), name = s.getName();
+    if (name === NP_SH.DT || name === NP_SH.NP) { npXoaDem_(); return; }
+    if (name === HT_SH) { CacheService.getScriptCache().remove('ht_cfg'); return; }
     if (![SH.CANBO, SH.VAITRO, SH.UNGDUNG, SH.PHONGBAN].includes(name)) return;
     CacheService.getScriptCache().remove(CACHE_KEY);
     if (e.range.getRow() < 2) return;
@@ -354,8 +360,10 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg']);
-  if (silent !== true) SpreadsheetApp.getActive().toast('Ứng dụng sẽ dùng dữ liệu mới ngay lần mở kế tiếp.', 'Không Gian Số');
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg']);
+  if (silent === true) return;
+  let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
+  SpreadsheetApp.getActive().toast('Ứng dụng dùng dữ liệu mới ngay' + (kq ? ' (' + kq + ')' : '') + '.', 'Không Gian Số');
 }
 
 /* =====================================================================
@@ -366,86 +374,96 @@ function doGet() { return json_({ ok: true, service: 'ttg-inside' }); }
 function doPost(e) {
   let body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ error: 'bad_request' }); }
-  try {
+  if (body.action === 'ping') return json_({ ok: true, t: Date.now() }); // máy gọi khi mở trang đăng nhập để máy chủ "thức dậy" trước
+  const t0 = Date.now(), rid = ridDau_(body);
+  if (rid.res) return json_(rid.res);
+  let res;
+  try { res = route_(body); }
+  catch (err) { console.error(err); res = { error: 'server', message: 'Máy chủ đang bận, thử lại sau ít phút.' }; }
+  ridCuoi_(rid.key, res);
+  const ms = Date.now() - t0; perfGhi_(String(body.action || '?').slice(0, 30), ms);
+  if (ms > 8000) console.warn('Chậm: ' + body.action + ' ' + ms + 'ms');
+  return json_(res);
+}
+function route_(body) {
     switch (body.action) {
-      case 'login':  return json_(apiLogin_(body));
-      case 'verify': return json_(apiVerify_(body));
-      case 'open':   return json_(apiOpen_(body));
-      case 'ai':     return json_(apiAi_(body));
-      case 'cp_load':   return json_(apiCpLoad_(body));
-      case 'cp_add':    return json_(apiCpAdd_(body));
-      case 'cp_cancel': return json_(apiCpCancel_(body));
-      case 'cp_report': return json_(apiCpReport_(body));
-      case 'cp_ai':     return json_(apiCpAi_(body));
-      case 'bt_list':   return json_(apiBtList_(body));
-      case 'bt_get':    return json_(apiBtGet_(body));
-      case 'ta_load':   return json_(apiTaLoad_(body));
-      case 'ta_add':    return json_(apiTaAdd_(body));
-      case 'ta_return': return json_(apiTaReturn_(body));
-      case 'ta_undo':   return json_(apiTaUndo_(body));
-      case 'ta_phieu_email': return json_(apiTaPhieuEmail_(body));
-      case 'ta_cancel': return json_(apiTaCancel_(body));
-      case 'ta_lap_lo': return json_(apiTaLapLo_(body));
-      case 'ta_rut_lo': return json_(apiTaRutLo_(body));
-      case 'ta_ocr':    return json_(apiTaOcr_(body));
-      case 'uq_load':   return json_(apiUqLoad_(body));
-      case 'uq_ai':     return json_(apiUqAi_(body));
-      case 'uq_add':    return json_(apiUqAdd_(body));
-      case 'uq_reject': return json_(apiUqReject_(body));
-      case 'uq_replace': return json_(apiUqReplace_(body));
-      case 'uq_file':   return json_(apiUqFile_(body));
-      case 'sct_load':  return json_(apiSctLoad_(body));
-      case 'sct_add':   return json_(apiSctAdd_(body));
-      case 'sct_cancel': return json_(apiSctCancel_(body));
-      case 'sctq_load': return json_(apiSctqLoad_(body));
-      case 'sctq_reject': return json_(sctSetTt_(body, SCT_ST.TC));
-      case 'sctq_restore': return json_(sctSetTt_(body, SCT_ST.OK));
-      case 'sctq_pdf':  return json_(apiSctqPdf_(body));
-      case 'tb_poll':   return json_(apiTbPoll_(body));
-      case 'tb_read':   return json_(apiTbRead_(body));
-      case 'tb_sub':    return json_(apiTbSub_(body));
-      case 'tb_unsub':  return json_(apiTbUnsub_(body));
-      case 'tb_pull':   return json_(apiTbPull_(body));
-      case 'tl_cfg':    return json_(apiTlCfg_(body));
-      case 'atm_load':  return json_(apiAtmLoad_(body));
-      case 'qrhp_cfg':  return json_(apiQrhpCfg_(body));
-      case 'thiep_cfg': return json_(apiThiepCfg_(body));
-      case 'thiep_ai':  return json_(apiThiepAi_(body));
-      case 'thiep_log': return json_(apiThiepLog_(body));
-      case 'dx_load':    return json_(apiDxLoad_(body));
-      case 'dx_kiemtra': return json_(apiDxKiemTra_(body));
-      case 'dx_dat':     return json_(apiDxDat_(body));
-      case 'dx_huy':     return json_(apiDxHuy_(body));
-      case 'dx_dp_load': return json_(apiDxDpLoad_(body));
-      case 'dx_dieuphoi': return json_(apiDxDieuPhoi_(body));
-      case 'dx_khongduyet': return json_(apiDxKhongDuyet_(body));
-      case 'dx_thay':    return json_(apiDxHoanThanhThay_(body));
-      case 'dx_bc_pdf':  return json_(apiDxBcPdf_(body));
-      case 'dx_tx_load': return json_(apiDxTxLoad_(body));
-      case 'dx_tx_dongy': return json_(apiDxTxDongY_(body));
-      case 'dx_tx':      return json_(apiDxTx_(body));
-      case 'dx_vitri':   return json_(apiDxViTri_(body));
-      case 'hd_cfg':     return json_(apiHdCfg_(body));
-      case 'hd_log':     return json_(apiHdLog_(body));
-      case 'gv_load':    return json_(apiGvLoad_(body));
-      case 'gv_get':     return json_(apiGvGet_(body));
-      case 'gv_giao':    return json_(apiGvGiao_(body));
-      case 'gv_dexuat':  return json_(apiGvDeXuat_(body));
-      case 'gv_act':     return json_(apiGvAct_(body));
-      case 'gv_upload':  return json_(apiGvUpload_(body));
-      case 'gv_file':    return json_(apiGvFile_(body));
-      case 'gv_homnay':  return json_(apiGvHomNay_(body));
-      case 'gv_dash':    return json_(apiGvDash_(body));
-      case 'gv_bc':      return json_(apiGvBc_(body));
-      case 'gv_ai_tach': return json_(apiGvAiTach_(body));
-      case 'gv_ai_tomtat': return json_(apiGvAiTomTat_(body));
-      case 'gv_ai_hoi':  return json_(apiGvAiHoi_(body));
-      default:       return json_({ error: 'bad_request' });
+      case 'login':  return apiLogin_(body);
+      case 'verify': return apiVerify_(body);
+      case 'open':   return apiOpen_(body);
+      case 'ai':     return apiAi_(body);
+      case 'cp_load':   return apiCpLoad_(body);
+      case 'cp_add':    return apiCpAdd_(body);
+      case 'cp_cancel': return apiCpCancel_(body);
+      case 'cp_report': return apiCpReport_(body);
+      case 'cp_ai':     return apiCpAi_(body);
+      case 'bt_list':   return apiBtList_(body);
+      case 'bt_get':    return apiBtGet_(body);
+      case 'ta_load':   return apiTaLoad_(body);
+      case 'ta_add':    return apiTaAdd_(body);
+      case 'ta_return': return apiTaReturn_(body);
+      case 'ta_undo':   return apiTaUndo_(body);
+      case 'ta_phieu_email': return apiTaPhieuEmail_(body);
+      case 'ta_cancel': return apiTaCancel_(body);
+      case 'ta_lap_lo': return apiTaLapLo_(body);
+      case 'ta_rut_lo': return apiTaRutLo_(body);
+      case 'ta_ocr':    return apiTaOcr_(body);
+      case 'uq_load':   return apiUqLoad_(body);
+      case 'uq_ai':     return apiUqAi_(body);
+      case 'uq_add':    return apiUqAdd_(body);
+      case 'uq_reject': return apiUqReject_(body);
+      case 'uq_replace': return apiUqReplace_(body);
+      case 'uq_file':   return apiUqFile_(body);
+      case 'sct_load':  return apiSctLoad_(body);
+      case 'sct_add':   return apiSctAdd_(body);
+      case 'sct_cancel': return apiSctCancel_(body);
+      case 'sctq_load': return apiSctqLoad_(body);
+      case 'sctq_reject': return sctSetTt_(body, SCT_ST.TC);
+      case 'sctq_restore': return sctSetTt_(body, SCT_ST.OK);
+      case 'sctq_pdf':  return apiSctqPdf_(body);
+      case 'tb_poll':   return npPoll_(body, apiTbPoll_(body));
+      case 'tb_read':   return apiTbRead_(body);
+      case 'tb_sub':    return apiTbSub_(body);
+      case 'tb_unsub':  return apiTbUnsub_(body);
+      case 'tb_pull':   return apiTbPull_(body);
+      case 'tl_cfg':    return apiTlCfg_(body);
+      case 'atm_load':  return apiAtmLoad_(body);
+      case 'qrhp_cfg':  return apiQrhpCfg_(body);
+      case 'thiep_cfg': return apiThiepCfg_(body);
+      case 'thiep_ai':  return apiThiepAi_(body);
+      case 'thiep_log': return apiThiepLog_(body);
+      case 'dx_load':    return apiDxLoad_(body);
+      case 'dx_kiemtra': return apiDxKiemTra_(body);
+      case 'dx_dat':     return apiDxDat_(body);
+      case 'dx_huy':     return apiDxHuy_(body);
+      case 'dx_dp_load': return apiDxDpLoad_(body);
+      case 'dx_dieuphoi': return apiDxDieuPhoi_(body);
+      case 'dx_khongduyet': return apiDxKhongDuyet_(body);
+      case 'dx_thay':    return apiDxHoanThanhThay_(body);
+      case 'dx_bc_pdf':  return apiDxBcPdf_(body);
+      case 'dx_tx_load': return apiDxTxLoad_(body);
+      case 'dx_tx_dongy': return apiDxTxDongY_(body);
+      case 'dx_tx':      return apiDxTx_(body);
+      case 'dx_vitri':   return apiDxViTri_(body);
+      case 'hd_cfg':     return apiHdCfg_(body);
+      case 'hd_log':     return apiHdLog_(body);
+      case 'gv_load':    return apiGvLoad_(body);
+      case 'gv_get':     return apiGvGet_(body);
+      case 'gv_giao':    return apiGvGiao_(body);
+      case 'gv_dexuat':  return apiGvDeXuat_(body);
+      case 'gv_act':     return apiGvAct_(body);
+      case 'gv_upload':  return apiGvUpload_(body);
+      case 'gv_file':    return apiGvFile_(body);
+      case 'gv_homnay':  return apiGvHomNay_(body);
+      case 'gv_dash':    return apiGvDash_(body);
+      case 'gv_bc':      return apiGvBc_(body);
+      case 'gv_ai_tach': return apiGvAiTach_(body);
+      case 'gv_ai_tomtat': return apiGvAiTomTat_(body);
+      case 'gv_ai_hoi':  return apiGvAiHoi_(body);
+      case 'np_load':    return apiNpLoad_(body);
+      case 'np_save':    return apiNpSave_(body);
+      case 'np_huy':     return apiNpHuy_(body);
+      default:       return { error: 'bad_request' };
     }
-  } catch (err) {
-    console.error(err);
-    return json_({ error: 'server', message: 'Máy chủ đang bận, thử lại sau ít phút.' });
-  }
 }
 
 function apiLogin_(b) {
@@ -470,7 +488,7 @@ function apiLogin_(b) {
   if (u.tt !== TT.ON) { log_(id, u.hoTen, 'Bị từ chối', '', 'ID đang ở trạng thái ' + u.tt, dev); return { error: 'locked_user' }; }
 
   cache.remove(devKey);
-  touchLastLogin_(u.row);
+  touchLastLogin_(u);
   log_(id, u.hoTen, 'Đăng nhập', '', '', dev);
   return Object.assign({ ok: true, token: makeToken_(id) }, session_(u));
 }
@@ -489,9 +507,10 @@ function apiOpen_(b) {
 }
 
 function session_(u) {
+  const base = userApps_(u);
   return { user: { ten: firstName_(u.hoTen), xungHo: u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị', phongBan: u.pb, maPhongBan: u.maPB || '', loaiPhongBan: u.loaiPB || '', vaiTro: u.vt },
-           apps: dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, userApps_(u))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && userApps_(u).includes('I002'),
-           tb: tbSession_(u), expires: endOfDayIso_() };
+           apps: npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
+           tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), expires: endOfDayIso_() };
 }
 
 /* ---------- Phiên đăng nhập: có hiệu lực đến hết ngày (giờ Việt Nam) ---------- */
@@ -516,9 +535,9 @@ function sign_(s) {
 }
 
 /* ---------- Đọc dữ liệu phân quyền (có bộ nhớ đệm 2 phút) ---------- */
-function loadData_() {
-  const cache = CacheService.getScriptCache(), hit = cache.get(CACHE_KEY);
-  if (hit) return JSON.parse(hit);
+function loadData_(fresh) {
+  if (!fresh && MEMO_DATA_) return MEMO_DATA_;
+  if (!fresh) { const hit = bigGet_(CACHE_KEY); if (hit) return (MEMO_DATA_ = hit); }
   const ss = ss_();
   const ud = ss.getSheetByName(SH.UNGDUNG).getDataRange().getValues().slice(1)
     .filter(r => APP_RE.test(String(r[0]))).map(r => ({ id: String(r[0]), on: r[3] === true, all: r[4] === true }));
@@ -535,8 +554,8 @@ function loadData_() {
   const pbMap = phongBanMap_();
   Object.values(users).forEach(u => { const p = pbMap[u.pb]; u.maPB = p ? p.ma : ''; u.loaiPB = p ? p.loai : ''; });
   const data = { apps: ud, users };
-  try { cache.put(CACHE_KEY, JSON.stringify(data), CACHE_SEC); } catch (e) {}
-  return data;
+  bigPut_(CACHE_KEY, data, CACHE_SEC);
+  return (MEMO_DATA_ = data);
 }
 function userApps_(u) {
   // quyền theo vai trò + quyền dùng thử cấp riêng cho từng cán bộ (sheet DungThu)
@@ -550,16 +569,6 @@ function rolePerms_() {
 }
 
 /* ---------- Thống kê lượt truy cập ---------- */
-function countVisit_() {
-  const lock = LockService.getScriptLock();
-  try { lock.waitLock(3000); } catch (e) { return readStats_(); }
-  try {
-    const p = PropertiesService.getScriptProperties(), dk = 'stat_d_' + today_();
-    const t = Number(p.getProperty('stat_total') || 0) + 1, d = Number(p.getProperty(dk) || 0) + 1;
-    p.setProperties({ stat_total: String(t), [dk]: String(d) });
-    return { total: t, today: d };
-  } finally { lock.releaseLock(); }
-}
 function readStats_() {
   const p = PropertiesService.getScriptProperties();
   return { total: Number(p.getProperty('stat_total') || 0), today: Number(p.getProperty('stat_d_' + today_()) || 0) };
@@ -751,9 +760,6 @@ function kiemTraVaiTro_() {
 function checkboxCol_(s, col1, lastRow) { s.getRange(2, col1, lastRow - 1, 1).insertCheckboxes(); }
 function setList_(rng, list) { rng.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(false).build()); }
 function colLetter_(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; }
-function touchLastLogin_(row) {
-  try { const cb = ss_().getSheetByName(SH.CANBO), h = headerMap_(cb); cb.getRange(row, h[COL.LAST] + 1).setValue(new Date()); } catch (e) {}
-}
 function log_(id, ten, ev, app, detail, dev) {
   try { ss_().getSheetByName(SH.NHATKY).appendRow([Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss'), id, ten, ev, app, detail, String(dev || '').slice(0, 8)]); } catch (e) {}
 }
@@ -986,7 +992,7 @@ function cpConfig_(fresh) {
     vtNhap: list(kv.VAI_TRO_NHAP || 'Trưởng phòng, Phó phòng'), vtXem: list(kv.VAI_TRO_XEM_TAT_CA), pbXem: list(kv.PHONG_XEM_TAT_CA),
     vtHuy: list(kv.VAI_TRO_HUY), vtBcPhong: list(kv.VAI_TRO_BAO_CAO_PHONG || 'Trưởng phòng'), ngayThangTruoc: Math.max(0, Math.min(15, parseInt(kv.NGAY_NHAP_THANG_TRUOC || '5', 10) || 0)),
     nguong: Math.max(0, Math.min(90, parseInt(kv.NGUONG_CANH_BAO || '20', 10) || 20)) };
-  try { cache.put('cp_cfg', JSON.stringify(cfg), 60); } catch (e) {}
+  try { cache.put('cp_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 /** Quyền của 1 cán bộ trong ứng dụng chi phí */
@@ -1673,7 +1679,7 @@ function taConfig_(fresh) {
     docThe: /^m[aá]y$/i.test(kv.DOC_THE_BANG || '') ? 'may' : 'ai', modelDocThe: kv.MODEL_DOC_THE || 'claude-sonnet-5-5',
     noiNhan, banks, atms };
   cfg.noiNhan.forEach(n => { n.vtTra = n.vtTraRaw.length ? n.vtTraRaw : cfg.vtTra; delete n.vtTraRaw; });
-  try { cache.put('ta_cfg', JSON.stringify(cfg), 60); } catch (e) {}
+  try { cache.put('ta_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 /** Quyền trong ứng dụng thẻ ATM */
@@ -2364,7 +2370,7 @@ function uqConfig_(fresh) {
     vtXem: list(kv.VAI_TRO_XEM || 'Trưởng phòng, Phó phòng, GDV'), vtXemAll: list(kv.VAI_TRO_XEM_TAT_CA), mien,
     dungAi: kv.DUNG_AI === undefined ? true : yes(kv.DUNG_AI), model: kv.MODEL_KIEM_TRA || 'claude-sonnet-5-5',
     maxMb: num(kv.DUNG_LUONG_TOI_DA_MB, 10, 1, 20), tenCN: kv.TEN_CHI_NHANH || 'Chi nhánh Tây Tiền Giang', phong, tieuChi };
-  try { cache.put('uq_cfg', JSON.stringify(cfg), 60); } catch (e) {}
+  try { cache.put('uq_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 function uqRole_(u, cfg) {
@@ -2902,7 +2908,7 @@ function sctConfig_(fresh) {
     caSang: hm(kv.GIO_CA_SANG, '11:30'), caChieu: hm(kv.GIO_CA_CHIEU, '17:00'), gioBaoCao: num(kv.GIO_BAO_CAO_THANG, 18, 0, 23),
     lichSuTu: lsm ? lsm[1] + '-' + String(lsm[2]).padStart(2, '0') : '2026-10', mien, tenCN: kv.TEN_CHI_NHANH || 'CHI NHÁNH TÂY TIỀN GIANG',
     phong, mucDich: mdRows.map(r => String(r[0]).trim()), mdLoaiTru: mdRows.filter(r => r[1] === true).map(r => String(r[0]).trim()), phuTrach };
-  try { cache.put('sct_cfg', JSON.stringify(cfg), 60); } catch (e) {}
+  try { cache.put('sct_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 /** Quyền: ghi sổ (cán bộ 10 phòng), diện chấm công tác phí, phạm vi quản lý, toàn quyền (QT) */
@@ -3745,7 +3751,7 @@ function dungThuMap_() {
   const cache = CacheService.getScriptCache(), hit = cache.get('dt_cfg'); if (hit) return JSON.parse(hit);
   const sh = ss_().getSheetByName(THIEP_SH.DT), out = [];
   if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const app = String(r[0]).trim().toUpperCase(), who = String(r[1]).trim(); if (APP_RE.test(app) && who) out.push([app, taKhongDau(who)]); });
-  try { cache.put('dt_cfg', JSON.stringify(out), 600); } catch (e) {}
+  try { cache.put('dt_cfg', JSON.stringify(out), CFG_SEC); } catch (e) {}
   return out;
 }
 function dungThuApps_(u, base) {
@@ -3852,7 +3858,7 @@ function thiepConfig_() {
   const dip = String(kv.DIP_DANG_MO).split(/[,;\s]+/).map(x => x.trim()).filter(x => THIEP_DIP[x]);
   const out = { donVi: String(kv.TEN_DON_VI).slice(0, 80), dip: dip.length ? dip : ['sinh-nhat'], ai: !/^(tắt|tat|không|khong|off|0)$/i.test(kv.GOI_Y_AI), aiNgay: num(kv.HAN_MUC_AI_NGAY, 30, 0, 500),
     model: String(kv.MODEL_LOI_CHUC || '').trim(), maxChu: num(kv.DO_DAI_LOI_CHUC, 200, 100, 260), maxLo: num(kv.SO_THIEP_TOI_DA_LO, 60, 5, 200), giay: num(kv.DO_DAI_VIDEO_GIAY, 13, 10, 16), loiChuc };
-  try { cache.put('thiep_cfg', JSON.stringify(out), 300); } catch (e) {}
+  try { cache.put('thiep_cfg', JSON.stringify(out), CFG_SEC); } catch (e) {}
   return out;
 }
 function thiepGuard_(b) {
@@ -4162,7 +4168,7 @@ function dxConfig_(fresh) {
     banKinh: num(kv.BAN_KINH_VE_M, 300, 50, 5000), dungYen: num(kv.DUNG_YEN_PHUT, 10, 3, 120), heSo: num(kv.HE_SO_KM_UOC_TINH, 1.3, 1, 3), giuNgay: num(kv.GIU_VI_TRI_NGAY, 90, 7, 3650),
     guiViTri: num(kv.GUI_VI_TRI_GIAY, 60, 30, 300), lamMoi: num(kv.LAM_MOI_GIAY, 60, 20, 600), vtb: num(kv.VAN_TOC_TB, 40, 10, 100),
     guiEmail: !/^(tắt|tat|không|khong|off|0)$/i.test(kv.GUI_EMAIL || 'Bật'), mien, tenCN: kv.TEN_CHI_NHANH || 'CHI NHÁNH TÂY TIỀN GIANG', xe, nhanSu, diemDon };
-  try { cache.put('dx_cfg', JSON.stringify(cfg), 60); } catch (e) {}
+  try { cache.put('dx_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 function dxRole_(u, cfg) {
@@ -5076,7 +5082,7 @@ function gvConfig_(fresh) {
     aiBat: bat(kv.AI_BAT), aiModel: String(kv.AI_MO_HINH || 'claude-sonnet-5-5').trim(), lamMoi: num(kv.LAM_MOI_GIAY, 60, 20, 600),
     link: String(kv.LINK_UNG_DUNG || '').trim(), tenCN: kv.TEN_CHI_NHANH || 'CHI NHÁNH TÂY TIỀN GIANG', pc, pcLoi, mpp };
   if (!cfg.ngayLam.length) cfg.ngayLam = [2, 3, 4, 5, 6];
-  try { cache.put('gv_cfg', JSON.stringify(cfg), 120); } catch (e) {}
+  try { cache.put('gv_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
 function gvAiOn_(cfg) { return !!(cfg.aiBat && PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')); }
@@ -5869,4 +5875,364 @@ function apiGvAiHoi_(b) {
   const bd = v.bieuDo && Array.isArray(v.bieuDo.muc) && v.bieuDo.muc.length ? { tieuDe: gvClean_(v.bieuDo.tieuDe, 120), donVi: String(v.bieuDo.donVi || ''), muc: v.bieuDo.muc.slice(0, 15).map(m => ({ nhan: gvClean_(m.nhan, 60), giaTri: Number(m.giaTri) || 0, noiBat: !!m.noiBat })) } : null;
   log_(g.me.id, g.me.ten, 'Hỏi Trợ lý AI điều hành', GV_APP_DH, String(msgs[msgs.length - 1].content).slice(0, 120), '');
   return { ok: true, traLoi: gvClean_(v.traLoi, 4000).replace(/ - /g, '\n- '), bieuDo: bd, maViec: (v.maViec || []).map(String).filter(m => rows.some(x => x.ma === m)).slice(0, 10), goiY: gvClean_(v.goiY, 400) };
+}
+
+/* =====================================================================
+   PHẦN 17 – TĂNG TỐC & NỀN TẢNG DỮ LIỆU LỚN (v2.10.0)
+   - Bộ nhớ đệm dài hạn (6 giờ) + trình kích hoạt "hâm nóng" làm mới chủ động mỗi HN_PHUT phút
+     → yêu cầu của cán bộ gần như luôn trúng bộ nhớ đệm, không phải mở các file cấu hình.
+   - Ghi "Đăng nhập gần nhất" theo lô; bộ đếm truy cập không khóa; NhatKy tự chuyển dòng cũ sang file lưu trữ.
+   - Chống trùng khi máy gửi lại (khóa _rid): máy được phép tự thử lại khi mạng chập chờn mà không ghi 2 lần.
+   - Đo thời gian phản hồi từng thao tác (menu: Xem tốc độ phản hồi).
+   - Hàm dùng chung cho ứng dụng dữ liệu lớn (Kiểm kê tài sản): ảnh chụp dữ liệu có phiên bản, ghi lô chống trùng.
+   ===================================================================== */
+const CFG_SEC = 21600;                      // tối đa của CacheService
+const HT_SH = 'HeThong';
+const HT_BAN_DAU = [
+  ['HN_PHUT', '10', 'Chu kỳ (phút) làm mới bộ nhớ đệm và giữ máy chủ "nóng". Chọn 5, 10, 15 hoặc 30. Nhỏ hơn: sửa cấu hình có hiệu lực nhanh hơn nhưng tốn hạn mức chạy nền.'],
+  ['HN_TU_GIO', '6', 'Giờ bắt đầu hâm nóng trong ngày (0–23).'],
+  ['HN_DEN_GIO', '20', 'Giờ kết thúc hâm nóng trong ngày (0–23). Ngoài khung giờ bộ nhớ đệm vẫn còn hiệu lực tối đa 6 giờ.'],
+  ['NK_GIU_DONG', '5000', 'Số dòng gần nhất giữ lại ở sheet NhatKy. Dòng cũ hơn tự chuyển sang file KhongGianSoNoiBo_NhatKy_LuuTru lúc 21 giờ.'],
+  ['CHAM_GIAY', '6', 'Thao tác chạy lâu hơn số giây này được ghi vào thống kê "chậm" (menu Xem tốc độ phản hồi).']
+];
+let MEMO_DATA_ = null;                      // dữ liệu phân quyền dùng lại trong cùng 1 lần chạy
+
+/* ---------- Bộ nhớ đệm khối lớn: chia mảnh ≤ 32.000 ký tự (an toàn giới hạn 100 KB/khóa với tiếng Việt) ---------- */
+function bigPut_(key, obj, sec) {
+  const s = JSON.stringify(obj), size = 32000, n = Math.max(1, Math.ceil(s.length / size));
+  if (n > 200) return false;
+  const m = {}; for (let i = 0; i < n; i++) m[key + '#' + i] = s.slice(i * size, (i + 1) * size);
+  m[key] = String(n);                       // khóa gốc giữ số mảnh: xóa khóa gốc = xóa cả khối
+  try { CacheService.getScriptCache().putAll(m, sec || CFG_SEC); return true; } catch (e) { return false; }
+}
+function bigGet_(key) {
+  const c = CacheService.getScriptCache(), n = Number(c.get(key) || 0); if (!n) return null;
+  const ks = []; for (let i = 0; i < n; i++) ks.push(key + '#' + i);
+  const all = c.getAll(ks); if (ks.some(k => all[k] == null)) return null;
+  try { return JSON.parse(ks.map(k => all[k]).join('')); } catch (e) { return null; }
+}
+
+/* ---------- Tham số hệ thống (sheet HeThong) ---------- */
+function htCfg_() {
+  const c = CacheService.getScriptCache(), hit = c.get('ht_cfg'); if (hit) return JSON.parse(hit);
+  const kv = {}; HT_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
+  try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { if (String(r[0]).trim()) kv[String(r[0]).trim()] = String(r[1]).trim(); }); } catch (e) {}
+  const num = (k, d, lo, hi) => { const x = parseInt(kv[k], 10); return isNaN(x) ? d : Math.max(lo, Math.min(hi, x)); };
+  const p = num('HN_PHUT', 10, 5, 30), cfg = { phut: [5, 10, 15, 30].reduce((a, b) => Math.abs(b - p) < Math.abs(a - p) ? b : a, 10),
+    tu: num('HN_TU_GIO', 6, 0, 23), den: num('HN_DEN_GIO', 20, 0, 23), giu: num('NK_GIU_DONG', 5000, 500, 100000), cham: num('CHAM_GIAY', 6, 2, 60) };
+  try { c.put('ht_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
+  return cfg;
+}
+
+/* ---------- Hâm nóng: làm mới bộ nhớ đệm, ghi lô đăng nhập, lưu trữ nhật ký ---------- */
+function hamNong(force) {
+  const now = new Date(), h = +Utilities.formatDate(now, TZ, 'H'), cfg = htCfg_(), props = PropertiesService.getScriptProperties();
+  try { ghiDangNhap_(); } catch (e) { console.warn('ghiDangNhap_', e); }
+  if (h === 21 && props.getProperty('NK_LUU_NGAY') !== today_()) {
+    try { const n = luuTruNhatKy_(cfg.giu); props.setProperty('NK_LUU_NGAY', today_()); if (n) console.log('Lưu trữ NhatKy: ' + n + ' dòng'); } catch (e) { console.warn('luuTruNhatKy_', e); }
+  }
+  if (force !== true && (h < cfg.tu || h > cfg.den)) return 'ngoài khung giờ';
+  const t0 = Date.now(), ok = [], c = CacheService.getScriptCache();
+  const run = (ten, fn) => { try { fn(); ok.push(ten); } catch (e) { console.warn('hamNong ' + ten + ': ' + (e && e.message || e)); } };
+  run('phân quyền', () => { MEMO_DATA_ = null; loadData_(true); });
+  run('dùng thử', () => { c.remove('dt_cfg'); dungThuMap_(); });
+  run('thẻ ATM', () => taConfig_(true));
+  run('ủy quyền', () => uqConfig_(true));
+  run('sổ công tác', () => sctConfig_(true));
+  run('đặt xe', () => dxConfig_(true));
+  run('giao việc', () => gvConfig_(true));
+  run('chi phí', () => cpConfig_(true));
+  run('nghỉ phép', () => npDs_(true));
+  run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
+  return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
+}
+/** Menu: cài trình kích hoạt hâm nóng theo HN_PHUT và tạo sheet HeThong */
+function caiDatTangToc() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(HT_SH), them = [];
+  if (!sh) { sh = ss.insertSheet(HT_SH); sh.getRange(1, 1, 1, 3).setValues([['Tham số', 'Giá trị', 'Ý nghĩa']]); sh.getRange('B:B').setNumberFormat('@'); them.push('tạo sheet ' + HT_SH); }
+  const keys = sh.getDataRange().getValues().map(r => String(r[0]).trim());
+  HT_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { sh.appendRow(r); them.push('thêm ' + r[0]); } });
+  sh.setFrozenRows(1); sh.getRange(1, 1, 1, 3).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993');
+  sh.setColumnWidth(1, 160); sh.setColumnWidth(2, 100); sh.setColumnWidth(3, 720); sh.getRange('C:C').setWrap(true);
+  CacheService.getScriptCache().remove('ht_cfg');
+  const cfg = htCfg_();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hamNong').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('hamNong').timeBased().everyMinutes(cfg.phut).create();
+  const kq = hamNong(true);
+  ui.alert('Tăng tốc hệ thống', (them.length ? 'Đã cập nhật: ' + them.join('; ') + '.\n\n' : '') +
+    'Đã cài làm mới bộ nhớ đệm mỗi ' + cfg.phut + ' phút (' + cfg.tu + 'h–' + cfg.den + 'h), ' + kq + '.\n' +
+    'Sửa sheet CanBo/VaiTro/UngDung/PhongBan: có hiệu lực ngay. Sửa file cấu hình của từng ứng dụng: có hiệu lực sau tối đa ' + cfg.phut + ' phút, hoặc chọn "Làm mới dữ liệu cho ứng dụng".\n\n' +
+    'Tiếp theo: Triển khai → Quản lý triển khai → Phiên bản mới.', ui.ButtonSet.OK);
+}
+
+/* ---------- Đăng nhập gần nhất: ghi theo lô thay vì ghi Sheet ở mỗi lần đăng nhập ---------- */
+function touchLastLogin_(u) {
+  try { PropertiesService.getScriptProperties().setProperty('ll_' + (u && u.id ? u.id : u), String(Date.now())); } catch (e) {}
+}
+function ghiDangNhap_() {
+  const p = PropertiesService.getScriptProperties(), all = p.getProperties(), ks = Object.keys(all).filter(k => /^ll_9\d{4}$/.test(k));
+  if (!ks.length) return 0;
+  const cb = ss_().getSheetByName(SH.CANBO), h = headerMap_(cb), col = h[COL.LAST] + 1, n = cb.getLastRow() - 1; if (n < 1) return 0;
+  const ids = cb.getRange(2, h[COL.ID] + 1, n, 1).getDisplayValues().map(r => String(r[0]).trim()), rng = cb.getRange(2, col, n, 1), v = rng.getValues();
+  let doi = 0;
+  ks.forEach(k => { const i = ids.indexOf(k.slice(3)); if (i >= 0) { v[i][0] = new Date(Number(all[k])); doi++; } });
+  if (doi) rng.setValues(v);                // 1 lần ghi cho cả lô
+  ks.forEach(k => p.deleteProperty(k));
+  return doi;
+}
+
+/* ---------- Bộ đếm truy cập: không dùng khóa (sai số vài lượt khi đông, không ảnh hưởng nghiệp vụ) ---------- */
+function countVisit_() {
+  try {
+    const p = PropertiesService.getScriptProperties(), dk = 'stat_d_' + today_();
+    const t = Number(p.getProperty('stat_total') || 0) + 1, d = Number(p.getProperty(dk) || 0) + 1;
+    p.setProperties({ stat_total: String(t), [dk]: String(d) });
+    return { total: t, today: d };
+  } catch (e) { return readStats_(); }
+}
+
+/* ---------- NhatKy: giữ sheet gọn để ghi nhanh; dòng cũ chuyển sang file lưu trữ theo năm ---------- */
+function nkFile_() {
+  const p = PropertiesService.getScriptProperties(); let id = p.getProperty('NK_SHEET_ID');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  const f = SpreadsheetApp.create('KhongGianSoNoiBo_NhatKy_LuuTru'); f.setSpreadsheetTimeZone(TZ); p.setProperty('NK_SHEET_ID', f.getId());
+  try { const par = DriveApp.getFileById(ss_().getId()).getParents(); if (par.hasNext()) DriveApp.getFileById(f.getId()).moveTo(par.next()); } catch (e) {}
+  return f;
+}
+function luuTruNhatKy_(giu) {
+  const sh = ss_().getSheetByName(SH.NHATKY), n = sh.getLastRow() - 1;
+  if (n <= giu + 500) return 0;             // chỉ chuyển khi dư từ 500 dòng, tránh chạy vặt
+  const cut = n - giu, nc = sh.getLastColumn(), vals = sh.getRange(2, 1, cut, nc).getValues();
+  const f = nkFile_(), ten = 'NhatKy_' + Utilities.formatDate(new Date(), TZ, 'yyyy');
+  let s = f.getSheetByName(ten);
+  if (!s) { s = f.getSheets().length === 1 && f.getSheets()[0].getLastRow() === 0 ? f.getSheets()[0].setName(ten) : f.insertSheet(ten);
+    s.getRange(1, 1, 1, nc).setValues(sh.getRange(1, 1, 1, nc).getValues()).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993'); s.setFrozenRows(1); }
+  s.getRange(s.getLastRow() + 1, 1, vals.length, nc).setValues(vals);
+  SpreadsheetApp.flush();
+  sh.deleteRows(2, cut);
+  return cut;
+}
+
+/* ---------- Đo thời gian phản hồi (6 giờ gần nhất, trong bộ nhớ đệm) ---------- */
+function perfGhi_(action, ms) {
+  try {
+    const c = CacheService.getScriptCache(), k = 'pf_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHH'), m = JSON.parse(c.get(k) || '{}');
+    const a = m[action] || [0, 0, 0, 0]; a[0]++; a[1] += ms; a[2] = Math.max(a[2], ms); if (ms >= htCfg_().cham * 1000) a[3]++;
+    m[action] = a; c.put(k, JSON.stringify(m), CFG_SEC);
+  } catch (e) {}
+}
+function xemTocDo() {
+  const c = CacheService.getScriptCache(), now = Date.now(), tong = {};
+  for (let i = 0; i < 6; i++) {
+    const k = 'pf_' + Utilities.formatDate(new Date(now - i * 3600e3), TZ, 'yyyyMMddHH'), m = JSON.parse(c.get(k) || '{}');
+    Object.keys(m).forEach(a => { const t = tong[a] || [0, 0, 0, 0]; t[0] += m[a][0]; t[1] += m[a][1]; t[2] = Math.max(t[2], m[a][2]); t[3] += m[a][3]; tong[a] = t; });
+  }
+  const rows = Object.keys(tong).map(a => [a].concat(tong[a])).sort((x, y) => y[2] / y[1] - x[2] / x[1]);
+  const s = (ms) => (ms / 1000).toFixed(1) + 's';
+  SpreadsheetApp.getUi().alert('Tốc độ phản hồi – 6 giờ gần nhất', rows.length ? 'Thao tác · số lượt · trung bình · lâu nhất · số lượt chậm\n\n' +
+    rows.slice(0, 30).map(r => r[0] + ' · ' + r[1] + ' · ' + s(r[2] / r[1]) + ' · ' + s(r[3]) + (r[4] ? ' · ' + r[4] + ' chậm' : '')).join('\n') : 'Chưa có số liệu.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/* ---------- Chống trùng khi máy gửi lại: kết quả theo _rid giữ 10 phút ---------- */
+function ridDau_(b) {
+  const id = String(b._rid || ''); if (!/^[\w-]{8,64}$/.test(id)) return { key: '' };
+  const key = 'rid_' + id, hit = CacheService.getScriptCache().get(key);
+  if (hit === '~') return { key, res: { error: 'pending', message: 'Yêu cầu trước đang được xử lý, vui lòng chờ vài giây.' } };
+  if (hit) { try { return { key, res: JSON.parse(hit) }; } catch (e) {} }
+  try { CacheService.getScriptCache().put(key, '~', 360); } catch (e) {}
+  return { key };
+}
+function ridCuoi_(key, res) {
+  if (!key) return;
+  const c = CacheService.getScriptCache(), s = JSON.stringify(res || {});
+  try { if (!res || ['server', 'busy'].includes(res.error) || s.length > 30000) c.remove(key); else c.put(key, s, 600); } catch (e) {}
+}
+
+/* ---------- Dữ liệu lớn: ảnh chụp có phiên bản (máy chỉ tải lại khi file đổi) ---------- */
+/** Phiên bản file = thời điểm sửa cuối trên Drive (đệm 60 giây) */
+function dsVer_(fileId) {
+  const c = CacheService.getScriptCache(), k = 'dsv_' + fileId, hit = c.get(k); if (hit) return hit;
+  const v = String(DriveApp.getFileById(fileId).getLastUpdated().getTime()); c.put(k, v, 60); return v;
+}
+/**
+ * Đọc 1 sheet thành { ver, head, rows } (giá trị hiển thị), đệm chia mảnh theo phiên bản.
+ * opt.cols: chỉ lấy các cột có tiêu đề trong danh sách; opt.ver: phiên bản máy đang giữ → trả { same: true } nếu chưa đổi.
+ * Dùng cho Kiểm kê: mỗi điểm giao dịch 1 file, máy tải 1 lần rồi đối chiếu mã vạch ngay trên máy (không cần mạng).
+ */
+function dsSnapshot_(fileId, sheetName, opt) {
+  opt = opt || {};
+  const ver = dsVer_(fileId); if (opt.ver && String(opt.ver) === ver) return { same: true, ver };
+  const key = 'ds_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, fileId + '|' + sheetName + '|' + (opt.cols || []).join(','))).slice(0, 16) + '_' + ver;
+  let snap = bigGet_(key);
+  if (!snap) {
+    const sh = SpreadsheetApp.openById(fileId).getSheetByName(sheetName); if (!sh) throw new Error('Không có sheet ' + sheetName);
+    const v = sh.getDataRange().getDisplayValues(), head = v[0].map(x => String(x).trim());
+    const idx = opt.cols && opt.cols.length ? opt.cols.map(c => head.indexOf(c)) : head.map((x, i) => i);
+    snap = { ver, head: idx.map(i => i >= 0 ? head[i] : ''), rows: v.slice(1).filter(r => r.some(x => String(x).trim())).map(r => idx.map(i => i >= 0 ? r[i] : '')) };
+    bigPut_(key, snap, CFG_SEC);
+  }
+  return snap;
+}
+/**
+ * Ghi lô dòng vào sheet, bỏ dòng có khóa đã có (khóa ở cột keyCol, đếm từ 1). 1 lần khóa ngắn + 1 lần đọc cột khóa + 1 lần ghi.
+ * Trả { ghi, trung, khoa: [khóa đã nhận] } để máy xóa khỏi hàng đợi. Nhiều cán bộ quét cùng lúc vẫn không ghi trùng.
+ */
+function dsAppendBatch_(sh, rows, keyCol) {
+  if (!rows.length) return { ghi: 0, trung: 0, khoa: [] };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { error: 'busy', message: 'Nhiều máy đang gửi cùng lúc, máy sẽ tự gửi lại.' };
+  try {
+    const n = sh.getLastRow() - 1, co = new Set(n > 0 ? sh.getRange(2, keyCol, n, 1).getDisplayValues().map(r => String(r[0])) : []);
+    const moi = [], khoa = [];
+    rows.forEach(r => { const k = String(r[keyCol - 1]); khoa.push(k); if (!co.has(k)) { co.add(k); moi.push(r); } });
+    if (moi.length) sh.getRange(sh.getLastRow() + 1, 1, moi.length, moi[0].length).setValues(moi);
+    return { ghi: moi.length, trung: rows.length - moi.length, khoa };
+  } finally { lock.releaseLock(); }
+}
+
+/* =====================================================================
+   PHẦN 18 – LỊCH NGHỈ ĐIỆN TOÁN (I021)
+   Cán bộ điện toán cập nhật ngày nghỉ phép; khi cán bộ đăng nhập đúng ngày nghỉ, trang chủ hiện
+   thông báo đỏ (chớp 10 lần rồi giữ nguyên) dưới nút Đăng xuất, chỉ người liên hệ thay.
+   ===================================================================== */
+const NP_APP = 'I021';
+const NP_SH = { DT: 'DienToan', NP: 'NghiPhep' };
+const NP_DT_HEAD = ['Vai trò', 'ID cán bộ', 'Họ tên (tự điền)', 'Điện thoại liên hệ', 'Đang dùng'];
+const NP_HEAD = ['Mã', 'ID cán bộ', 'Họ tên', 'Từ ngày', 'Đến ngày', 'Buổi', 'Ghi chú', 'Người cập nhật', 'Cập nhật lúc', 'Trạng thái'];
+const NP_BUOI = ['Cả ngày', 'Sáng', 'Chiều'];
+const NP_TT = { ON: 'Hiệu lực', HUY: 'Đã hủy' };
+const NP_VT = { DT: 'Điện toán', DP: 'Liên hệ dự phòng' };
+
+function caiDatNghiPhep() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive(), users = loadData_(true).users, out = [];
+  const style = (s, w) => { s.setFrozenRows(1); s.getRange(1, 1, 1, s.getLastColumn()).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993'); w.forEach((x, i) => s.setColumnWidth(i + 1, x)); };
+  let dt = ss.getSheetByName(NP_SH.DT);
+  if (!dt) {
+    dt = ss.insertSheet(NP_SH.DT); dt.getRange(1, 1, 1, NP_DT_HEAD.length).setValues([NP_DT_HEAD]); dt.getRange('B:B').setNumberFormat('@'); dt.getRange('D:D').setNumberFormat('@');
+    const all = Object.values(users).filter(u => u.tt === TT.ON), byName = t => all.find(u => taKhongDau(u.hoTen) === taKhongDau(t));
+    let me = null; try { const em = Session.getActiveUser().getEmail().split('@')[0].toLowerCase(); me = all.find(u => u.ad && u.ad.toLowerCase() === em) || null; } catch (e) {}
+    const vinh = byName('Trần Quốc Vinh');
+    const rows = [[NP_VT.DT, me ? me.id : '', me ? me.hoTen : '', '', true], [NP_VT.DT, vinh ? vinh.id : '', vinh ? vinh.hoTen : 'Trần Quốc Vinh (điền ID)', '', true],
+                  [NP_VT.DP, '', 'Phòng Tổ chức Tổng hợp', '', true]];
+    dt.getRange(2, 1, rows.length, 5).setValues(rows);
+    setList_(dt.getRange(2, 1, 30, 1), [NP_VT.DT, NP_VT.DP]); dt.getRange(2, 5, 30, 1).insertCheckboxes(); dt.getRange(2, 5, rows.length, 1).setValue(true);
+    style(dt, [150, 100, 240, 160, 90]);
+    dt.getRange('G1').setValue('Hướng dẫn: mỗi cán bộ điện toán 1 dòng "Điện toán" (điền ID, họ tên tự điền). Dòng "Liên hệ dự phòng" (không cần ID) hiện khi cả 2 cán bộ điện toán cùng nghỉ.').setWrap(true);
+    dt.setColumnWidth(7, 360); out.push('tạo sheet ' + NP_SH.DT);
+  } else npTuDienTen_(dt, users);
+  if (!ss.getSheetByName(NP_SH.NP)) {
+    const s = ss.insertSheet(NP_SH.NP); s.getRange(1, 1, 1, NP_HEAD.length).setValues([NP_HEAD]); s.getRange('A:J').setNumberFormat('@');
+    style(s, [80, 90, 200, 100, 100, 80, 260, 180, 140, 100]); out.push('tạo sheet ' + NP_SH.NP);
+  }
+  const m = dangKyUngDung_(NP_APP, 'Lịch nghỉ điện toán', 'Cán bộ điện toán cập nhật ngày nghỉ phép; trang chủ tự báo cán bộ liên hệ người trực thay', ['Quản trị hệ thống']);
+  npXoaDem_(); lamMoiBoNhoDem(true);
+  const d = npDs_(true), thieu = d.dt.filter(x => !x.id).length;
+  ui.alert('Lịch nghỉ điện toán', (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : '') + (m ? 'Đã đăng ký I021 – Lịch nghỉ điện toán (Quản trị hệ thống; cán bộ có tên ở sheet DienToan tự có quyền).\n' : '') +
+    'Cán bộ điện toán: ' + (d.dt.map(x => x.ten + (x.id ? ' (' + x.id + ')' : ' – CHƯA CÓ ID')).join(', ') || 'chưa có') + '.\n' +
+    (thieu ? '\nĐiền ID cán bộ còn thiếu ở sheet DienToan rồi chạy lại menu này để tự điền họ tên.\n' : '') +
+    '\nTiếp theo: Triển khai → Phiên bản mới; cập nhật GitHub.', ui.ButtonSet.OK);
+}
+function npTuDienTen_(dt, users) {
+  const n = dt.getLastRow() - 1; if (n < 1) return;
+  const v = dt.getRange(2, 1, n, 3).getDisplayValues();
+  v.forEach((r, i) => { const u = users[String(r[1]).trim()]; if (u && r[2] !== u.hoTen) dt.getRange(i + 2, 3).setValue(u.hoTen); });
+}
+const npD_ = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s || '').trim()) || /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
+  if (!m) return ''; return m[1].length === 4 ? m[1] + '-' + m[2] + '-' + m[3] : m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); };
+const npVn_ = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+const npHomNay_ = () => Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+function npXoaDem_() { const c = CacheService.getScriptCache(); c.remove('np_ds'); c.put('np_v', String(Date.now()), CFG_SEC); }
+function npVer_() { const c = CacheService.getScriptCache(); let v = c.get('np_v'); if (!v) { v = String(Date.now()); c.put('np_v', v, CFG_SEC); } return v; }
+
+/** Danh sách điện toán + các lần nghỉ (từ 120 ngày trước trở đi) */
+function npDs_(fresh) {
+  const c = CacheService.getScriptCache();
+  if (!fresh) { const hit = c.get('np_ds'); if (hit) return JSON.parse(hit); }
+  const ss = ss_(), users = loadData_().users, out = { dt: [], dp: [], ds: [] };
+  const dt = ss.getSheetByName(NP_SH.DT);
+  if (dt && dt.getLastRow() > 1) dt.getRange(2, 1, dt.getLastRow() - 1, 5).getValues().forEach(r => {
+    if (r[4] === false) return; const vt = String(r[0]).trim(), id = String(r[1]).trim(), u = users[id];
+    if (vt === NP_VT.DT && (id || String(r[2]).trim())) out.dt.push({ id: u ? id : '', ten: u ? u.hoTen : String(r[2]).replace(/\(.*\)/, '').trim(), gt: u ? u.gt : '', dt: String(r[3] || '').trim() });
+    if (vt === NP_VT.DP && String(r[2]).trim()) out.dp.push({ ten: u ? u.hoTen : String(r[2]).trim(), dt: String(r[3] || '').trim() });
+  });
+  const np = ss.getSheetByName(NP_SH.NP), moc = Utilities.formatDate(new Date(Date.now() - 120 * 864e5), TZ, 'yyyy-MM-dd');
+  if (np && np.getLastRow() > 1) np.getRange(2, 1, np.getLastRow() - 1, NP_HEAD.length).getDisplayValues().forEach((r, i) => {
+    const tu = npD_(r[3]), den = npD_(r[4]); if (!r[0] || !tu || !den || den < moc) return;
+    out.ds.push({ ma: r[0], row: i + 2, id: String(r[1]).trim(), ten: r[2], tu, den, buoi: NP_BUOI.includes(r[5]) ? r[5] : 'Cả ngày', ghiChu: r[6], nguoi: r[7], luc: r[8], tt: r[9] || NP_TT.ON });
+  });
+  out.ds.sort((a, b) => a.tu.localeCompare(b.tu) || a.ma.localeCompare(b.ma));
+  try { c.put('np_ds', JSON.stringify(out), CFG_SEC); } catch (e) {}
+  return out;
+}
+const npLaDT_ = (u, d) => !!u && (d || npDs_()).dt.some(x => x.id === u.id);
+function npFilterApps_(u, apps) {
+  let d; try { d = npDs_(); } catch (e) { return apps; }
+  if (apps.includes(NP_APP) || !npLaDT_(u, d)) return apps;
+  const on = loadData_().apps.some(a => a.id === NP_APP && a.on);
+  return on ? apps.concat(NP_APP) : apps;
+}
+/** Thông báo cho trang chủ: ai đang nghỉ hôm nay (hoặc nghỉ nửa ngày), liên hệ ai thay */
+function npThongBao_(u) {
+  let d; try { d = npDs_(); } catch (e) { return []; }
+  if (!d.dt.length || npLaDT_(u, d)) return [];   // chính cán bộ điện toán không cần nhắc
+  const t = npHomNay_(), nghi = d.ds.filter(x => x.tt === NP_TT.ON && x.tu <= t && x.den >= t);
+  // Người liên hệ thay: các điện toán khác kèm buổi họ cũng nghỉ hôm nay (máy tự chọn theo giờ sáng/chiều); hết người thì dùng liên hệ dự phòng
+  const nghiCua = id => { const z = nghi.filter(y => y.id === id); return z.some(y => y.buoi === 'Cả ngày') || (z.some(y => y.buoi === 'Sáng') && z.some(y => y.buoi === 'Chiều')) ? 'Cả ngày' : z.length ? z[0].buoi : ''; };
+  return nghi.map(x => ({ ma: x.ma, ten: x.ten, gt: (d.dt.find(y => y.id === x.id) || {}).gt || '', tu: x.tu, den: x.den, buoi: x.buoi,
+    khac: d.dt.filter(y => y.id !== x.id).map(y => ({ ten: y.ten, dt: y.dt, nghi: nghiCua(y.id) })), dp: d.dp.map(y => ({ ten: y.ten, dt: y.dt })) }));
+}
+/** Gắn thông báo nghỉ vào lượt hỏi thông báo định kỳ (≤ 60 giây sau khi điện toán cập nhật) */
+function npPoll_(b, res) {
+  if (!res || !res.ok) return res;
+  const v = npVer_(); if (String(b.npv || '') === v) return res;
+  const g = checkToken_(b.token); if (g.error) return res;
+  return Object.assign(res, { npv: v, np: npThongBao_(g.user) });
+}
+function npGuard_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  const d = npDs_(), dt = npLaDT_(v.user, d), qt = v.user.vt === 'Quản trị hệ thống' || userApps_(v.user).includes(NP_APP);
+  if (!dt && !qt) return { error: 'forbidden' };
+  return { user: v.user, d };
+}
+function apiNpLoad_(b) {
+  const g = npGuard_(b); if (g.error) return g;
+  const t = npHomNay_();
+  return { ok: true, homNay: t, toi: g.user.id, dt: g.d.dt.map(x => ({ id: x.id, ten: x.ten, gt: x.gt, dt: x.dt })), dp: g.d.dp,
+           ds: g.d.ds.map(x => ({ ma: x.ma, id: x.id, ten: x.ten, tu: x.tu, den: x.den, buoi: x.buoi, ghiChu: x.ghiChu, nguoi: x.nguoi, luc: x.luc, tt: x.tt })) };
+}
+function apiNpSave_(b) {
+  const g = npGuard_(b); if (g.error) return g;
+  const bad = m => ({ error: 'invalid', message: m });
+  const id = String(b.id || '').trim(), dtv = g.d.dt.find(x => x.id === id); if (!dtv) return bad('Chọn cán bộ điện toán.');
+  const tu = npD_(b.tu), den = npD_(b.den), t = npHomNay_(); if (!tu || !den) return bad('Chọn ngày bắt đầu và ngày kết thúc.');
+  if (den < tu) return bad('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
+  const soNgay = Math.round((new Date(den + 'T00:00:00Z') - new Date(tu + 'T00:00:00Z')) / 864e5) + 1;
+  if (soNgay > 60) return bad('Mỗi lần nghỉ tối đa 60 ngày. Nghỉ dài hơn thì tách nhiều lần.');
+  const ma = String(b.ma || '').trim();
+  if (!ma && den < t) return bad('Không ghi ngày nghỉ đã qua.');
+  const buoi = tu === den && NP_BUOI.includes(b.buoi) ? b.buoi : 'Cả ngày', ghiChu = String(b.ghiChu || '').trim().slice(0, 300);
+  const trung = g.d.ds.find(x => x.tt === NP_TT.ON && x.id === id && x.ma !== ma && x.tu <= den && x.den >= tu && (x.buoi === 'Cả ngày' || buoi === 'Cả ngày' || x.buoi === buoi));
+  if (trung) return bad('Trùng lần nghỉ ' + (trung.tu === trung.den ? npVn_(trung.tu) : npVn_(trung.tu) + '–' + npVn_(trung.den)) + '. Sửa lần nghỉ đó thay vì thêm mới.');
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(8000)) return { error: 'busy', message: 'Hệ thống đang bận, thử lại sau vài giây.' };
+  try {
+    const sh = ss_().getSheetByName(NP_SH.NP), luc = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm');
+    let row, code = ma;
+    if (ma) { const x = npDs_(true).ds.find(y => y.ma === ma); if (!x) return bad('Không tìm thấy lần nghỉ.'); row = x.row; }
+    else { const n = sh.getLastRow() - 1, cur = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(r => parseInt(String(r[0]).replace(/\D/g, ''), 10) || 0) : [];
+      code = 'NP-' + ('000' + (Math.max(0, ...cur) + 1)).slice(-4); row = sh.getLastRow() + 1; }
+    sh.getRange(row, 1, 1, NP_HEAD.length).setValues([[code, id, dtv.ten, npVn_(tu), npVn_(den), buoi, ghiChu, g.user.hoTen, luc, NP_TT.ON]]);
+    npXoaDem_();
+    log_(g.user.id, g.user.hoTen, ma ? 'Sửa lịch nghỉ' : 'Thêm lịch nghỉ', NP_APP, code + ' · ' + dtv.ten + ' · ' + npVn_(tu) + (den !== tu ? '–' + npVn_(den) : '') + ' · ' + buoi, '');
+  } finally { lock.releaseLock(); }
+  return apiNpLoad_(b);
+}
+function apiNpHuy_(b) {
+  const g = npGuard_(b); if (g.error) return g;
+  const x = npDs_(true).ds.find(y => y.ma === String(b.ma || '')); if (!x) return { error: 'invalid', message: 'Không tìm thấy lần nghỉ.' };
+  const sh = ss_().getSheetByName(NP_SH.NP);
+  sh.getRange(x.row, 8, 1, 3).setValues([[g.user.hoTen, Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), NP_TT.HUY]]);
+  npXoaDem_();
+  log_(g.user.id, g.user.hoTen, 'Hủy lịch nghỉ', NP_APP, x.ma + ' · ' + x.ten, '');
+  return apiNpLoad_(b);
 }
