@@ -3110,7 +3110,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.12.0 · 10/12/2026';
+const APP_VERSION='2.13.0 · 10/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -4327,7 +4327,10 @@ async function uqDemo(action,d){
    SỔ CÔNG TÁC (I009) & QUẢN LÝ SỔ CÔNG TÁC (I010)
    ===================================================================== */
 const SC={d:null,thang:'',pt:'',busy:false},SQ={d:null,pb:'',thang:'',who:'',st:'',lim:40,timer:null};
-const scApi=(action,data={},ms)=>DEMO?sctDemo(action,data):api(action,{token:S?.token,...data},null,ms);
+/** v2.13.0: sổ công tác đọc/ghi Firestore khi bật FS_SCT; lỗi thì dùng đường Apps Script như cũ */
+const scApi=(action,data={},ms)=>DEMO?sctDemo(action,data):(typeof sctFsOn==='function'&&sctFsOn()&&action!=='sctq_pdf'
+  ?sctFs(action,data).catch(e=>{console.warn('Sổ công tác Firestore → dự phòng:',e&&e.message||e);return api(action,{token:S?.token,...data},null,ms)})
+  :api(action,{token:S?.token,...data},null,ms));
 const scNorm=s=>taKhongDau(String(s||'')).toLowerCase().replace(/\s+/g,' ').trim();
 const scAddDay=(ymd,k)=>{const d=new Date(ymd+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+k);return d.toISOString().slice(0,10)};
 const scDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
@@ -4457,7 +4460,7 @@ function sqRender(){
   $('#sqPb').innerHTML=(c.phong.length>1?'<option value="">Tất cả phòng ('+c.phong.length+')</option>':'')+c.phong.map(p=>`<option value="${esc(p.pb)}"${p.pb===SQ.pb?' selected':''}>${esc(p.pb)}</option>`).join('');
   if(c.phong.length===1)SQ.pb=c.phong[0].pb;
   $('#sqMonth').innerHTML=c.months.map(m=>`<option value="${m}"${m===d.thang?' selected':''}>${scMonthName(m)}</option>`).join('');
-  $('#sqUpd').textContent='Cập nhật lúc '+new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date())+' · tự cập nhật mỗi 60 giây'+(d.khoa?' · sổ '+scMonthName(d.thang).toLowerCase()+' đã khóa':'')+(DEMO?' · dữ liệu xem thử':'');
+  $('#sqUpd').textContent='Cập nhật lúc '+new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date())+(d.fs?' · cập nhật tức thì':' · tự cập nhật mỗi 60 giây')+(d.khoa?' · sổ '+scMonthName(d.thang).toLowerCase()+' đã khóa':'')+(DEMO?' · dữ liệu xem thử':'');
   const ctp=d.tongHop.filter(x=>x.ctp),tc=d.items.filter(x=>x.tt==='Từ chối').length,act=d.items.filter(x=>x.tt!=='Đã hủy');
   const k=(l,v,s)=>`<div class="kpi"><span>${l}</span><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
   $('#sqKpis').innerHTML=k('Công tác hôm nay',fmtN(d.homNay.length),'người/lượt')+k('Lượt trong tháng',fmtN(act.length))+k('Đủ ĐK công tác phí',fmtN(ctp.filter(x=>x.du).length),'/ '+ctp.length+' cán bộ diện CTP')+k('Bị từ chối',fmtN(tc));
@@ -6686,7 +6689,9 @@ async function fbStart(){
       try{FB.db=m.initializeFirestore(FB.app,{localCache:m.persistentLocalCache()})}catch(e){FB.db=m.getFirestore(FB.app)}} // lưu đệm trên máy: mở lại có dữ liệu ngay
     await FB.auth.authStateReady();
     const uid=S.fs.uid;
-    if(!FB.auth.currentUser||FB.auth.currentUser.uid!==uid){ // chỉ xin vé khi máy chưa đăng nhập Firebase; sau đó Firebase tự gia hạn
+    let lai=!FB.auth.currentUser||FB.auth.currentUser.uid!==uid;
+    if(!lai&&S.fs.ch){try{lai=(await FB.auth.currentUser.getIdTokenResult()).claims.ch!==S.fs.ch}catch(e){}} // quyền đổi → xin vé mới
+    if(lai){ // chỉ xin vé khi máy chưa đăng nhập Firebase hoặc quyền đổi; sau đó Firebase tự gia hạn
       if(FB.auth.currentUser)await m.signOut(FB.auth);
       const r=await api('fb_token',{token:S.token});if(!r.ok)throw new Error(r.message||r.error);
       await m.signInWithCustomToken(FB.auth,r.ft);
@@ -6700,7 +6705,7 @@ function fbListen(){
   if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
   if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
 }
-async function fbStop(){FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+async function fbStop(){if(typeof sfsReset==='function')sfsReset();FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
 /** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
 function npTinh(d,uid){
   const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
@@ -6712,6 +6717,130 @@ function npTuFs(){if(!S||!FB.npd||!S.fs?.np)return;const np=npTinh(FB.npd,S.fs.u
 setInterval(()=>{if(FB.npd)npTuFs()},5*60e3); // qua ngày / qua 12:00 tự tính lại
 /** Thông báo: khi Firestore đang chạy, chỉ hỏi máy chủ khi có tín hiệu (và 10 phút/lần để an toàn) */
 function ntFsOn(){return FB.st==='on'&&!!S?.fs?.tb}
+
+
+/* =====================================================================
+   v2.13.0 – SỔ CÔNG TÁC TRÊN FIRESTORE (đợt 1 phương án B)
+   Máy đọc/ghi thẳng sct/<ID>_<tháng>; ghi xong gọi ngầm sct_fs_sync để Apps Script kiểm tra lại, chép Sheet, báo lãnh đạo.
+   Trả về đúng dạng dữ liệu như máy chủ cũ (sct_load, sct_add, sct_cancel, sctq_load, sctq_reject, sctq_restore)
+   nên giao diện giữ nguyên. Lỗi Firestore → tự dùng đường Apps Script.
+   ===================================================================== */
+var SFS={cfg:null,un:{},docs:{},q:{},wait:{}};
+function sctFsOn(){return !DEMO&&typeof FB!=='undefined'&&FB.st==='on'&&!!S?.fs?.sct}
+function sfsReset(){Object.values(SFS.un).forEach(f=>{try{f()}catch(e){}});SFS.un={};SFS.docs={};SFS.q={};SFS.cfg=null;SFS.wait={}}
+const sfsMyId=()=>String(S.fs.uid||'').replace(/^cb_/,'');
+const sfsNowIso=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(new Date()).reduce((o,x)=>(o[x.type]=x.value,o),{});
+  return `${p.year}-${p.month}-${p.day}T${p.hour==='24'?'00':p.hour}:${p.minute}:${p.second}`};
+const sfsNowTxt=()=>{const s=sfsNowIso();return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)+' '+s.slice(11,16)};
+/** Lắng nghe 1 bản ghi / 1 truy vấn; lần đầu chờ dữ liệu, sau đó tự cập nhật */
+function sfsWatch(key,mk,apply){
+  if(SFS.un[key])return SFS.wait[key];
+  SFS.wait[key]=new Promise((res,rej)=>{let first=true;
+    SFS.un[key]=FB.m.onSnapshot(mk(),s=>{apply(s);if(first){first=false;res()}else sfsChanged(key)},e=>{delete SFS.un[key];if(first){first=false;rej(e)}else console.warn('sct',e.code)})});
+  return SFS.wait[key];
+}
+async function sfsCfg(){await sfsWatch('cfg',()=>FB.m.doc(FB.db,'cong','sct_cfg'),s=>{if(s.exists())SFS.cfg=s.data()});if(!SFS.cfg)throw new Error('Chưa có cấu hình sổ công tác trên Firestore');return SFS.cfg}
+async function sfsOwn(ym){const k=sfsMyId()+'_'+ym;await sfsWatch('o:'+k,()=>FB.m.doc(FB.db,'sct',k),s=>{SFS.docs[k]=s.exists()?s.data():null});return SFS.docs[k]}
+async function sfsPhong(pbm,ym){const k=pbm+'|'+ym;
+  await sfsWatch('q:'+k,()=>FB.m.query(FB.m.collection(FB.db,'sct'),FB.m.where('pbm','==',pbm),FB.m.where('ym','==',ym)),s=>{SFS.q[k]=s.docs.map(d=>d.data())});return SFS.q[k]||[]}
+let SFS_T=null;
+function sfsChanged(key){clearTimeout(SFS_T);SFS_T=setTimeout(()=>{ // dữ liệu đổi (của mình hoặc người khác) → vẽ lại màn hình đang mở
+  if(key.startsWith('o:')&&!$('#v-so-cong-tac').hidden&&SC.d)scLoad(SC.thang);
+  if(key.startsWith('q:')&&!$('#v-ql-cong-tac').hidden&&SQ.d)sqLoad(true)},250)}
+/* ---------- Quy tắc (giống máy chủ) ---------- */
+function sfsWindow(t,c){let min=scAddDay(t,-c.khaiBu);const fo=+t.slice(8,10)<=c.khoaSoNgay?scAddDay(t.slice(0,8)+'01',-1).slice(0,8)+'01':t.slice(0,8)+'01';if(min<fo)min=fo;return{min,max:scAddDay(t,c.dkTruoc)}}
+function sfsLockDay(ymd,c){const[y,m]=ymd.split('-').map(Number),ny=m===12?y+1:y,nm=m===12?1:m+1;return ny+'-'+String(nm).padStart(2,'0')+'-'+String(c.khoaSoNgay).padStart(2,'0')}
+const sfsLocked=(ymd,t,c)=>t>sfsLockDay(ymd,c);
+function sfsMonths(c,t){const out=[];let[y,m]=String(c.lichSuTu||t.slice(0,7)).split('-').map(Number);const[ty,tm]=t.split('-').map(Number);while(y<ty||(y===ty&&m<=tm)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}}return out.reverse()}
+function sfsPub(c,t){const w=sfsWindow(t,c);return{soNgayToiThieu:c.soNgayToiThieu,mucChi:c.mucChi,mucDich:c.mucDich,mdLoaiTru:c.mdLoaiTru,phuongTien:c.phuongTien,ptLoaiTru:c.ptLoaiTru,tuKhoa:c.tuKhoa,khungGio:c.khungGio,
+  minNgay:w.min,maxNgay:w.max,toiDaChuyen:c.toiDaChuyen,khoaSoNgay:c.khoaSoNgay,months:sfsMonths(c,t)}}
+const sfsLt=(x,c)=>x.tt==='Từ chối'?'Lãnh đạo từ chối':scLoaiTru(x.mucDich,x.noiDung,x.pt,c);
+const sfsItems=d=>d?Object.values(d.e||{}).map(x=>({...x,id:d.id,ten:d.ten,pb:d.pb,_ctp:!!d.ctp})):[];
+const sfsOut=(x,c,t)=>{const{_ctp,sync,...o}=x;return{...o,co:x.co||'',loaiTru:sfsLt(x,c),khoa:sfsLocked(x.bd,t,c)}};
+function sfsTh(items,c){const m={};items.filter(x=>x.tt!=='Đã hủy').forEach(x=>{const e=m[x.id]=m[x.id]||{id:x.id,ten:x.ten,pb:x.pb,ctp:x._ctp,soLuot:0,ngay:new Set()};e.soLuot++;if(!sfsLt(x,c))e.ngay.add(x.bd)});
+  return Object.values(m).map(e=>{const du=e.ctp&&e.ngay.size>c.soNgayToiThieu;return{...e,ngay:[...e.ngay].sort(),soNgay:e.ngay.size,du,tien:du?c.mucChi:0}}).sort((a,b)=>a.ten.localeCompare(b.ten,'vi'))}
+const sfsDesc=(a,b)=>(b.bd+b.gioBd).localeCompare(a.bd+a.gioBd);
+/** Ghi lên Firestore (máy hiện ngay, gửi máy chủ ở nền); lỗi quyền → gọi đường dự phòng */
+function sfsWrite(key,data,fallback){
+  const p=FB.m.setDoc(FB.m.doc(FB.db,'sct',key),{...data,dirty:true,v:FB.m.serverTimestamp()},{merge:true});
+  p.then(()=>api('sct_fs_sync',{token:S.token,doc:key}).catch(()=>{})).catch(e=>{console.warn('sct ghi',e.code);
+    if(e.code==='permission-denied'&&fallback)fallback().then(r=>{toast(r&&r.ok?'Đã lưu qua đường dự phòng.':(r&&r.message)||'Chưa lưu được, thử lại.');if(!$('#v-so-cong-tac').hidden)scLoad(SC.thang)})});
+  return p;
+}
+/* ---------- Các thao tác (cùng dạng kết quả với máy chủ) ---------- */
+async function sctFs(action,d){
+  const c=await sfsCfg(),t=btToday(),pub=sfsPub(c,t),me=sfsMyId(),err=m=>({error:'invalid',message:m});
+  if(action==='sct_load'){
+    const ym=pub.months.includes(d.thang)?d.thang:t.slice(0,7),doc=await sfsOwn(ym),items=sfsItems(doc);
+    const th=sfsTh(items,c)[0]||{soLuot:0,soNgay:0,ngay:[],du:false,tien:0};
+    const prev=scAddDay(t.slice(0,8)+'01',-1).slice(0,7),near=[...sfsItems(await sfsOwn(t.slice(0,7))),...sfsItems(await sfsOwn(prev).catch(()=>null))]
+      .filter(x=>x.tt!=='Đã hủy'&&x.bd>=scAddDay(t,-45)).sort((a,b)=>String(b.dkLuc).localeCompare(String(a.dkLuc)));
+    const seen={},ganDay=[];near.forEach(x=>{const k=scNorm(x.mucDich+'|'+x.noiDung);if(!seen[k]&&ganDay.length<6){seen[k]=1;ganDay.push({mucDich:x.mucDich,noiDung:x.noiDung,pt:x.pt,gioBd:x.gioBd,gioKt:x.gioKt})}});
+    return{ok:true,today:t,thang:ym,me:{ten:S.fs.ten,pb:S.fs.pb,vt:S.user.vaiTro,ctp:!!S.fs.ctp},cfg:pub,tong:{soLuot:th.soLuot,soNgay:th.soNgay,ngay:th.ngay,du:!!th.du,tien:th.tien||0},
+      items:items.sort(sfsDesc).map(x=>sfsOut(x,c,t)),ganDay,fs:true};
+  }
+  if(action==='sct_add'){
+    const w=sfsWindow(t,c),bd=d.ngayBd,kt=d.ngayKt||bd,g1=d.gioBd,g2=d.gioKt,md=String(d.mucDich||'').trim(),nd=String(d.noiDung||'').replace(/\s+/g,' ').trim().slice(0,500),pt=String(d.pt||'').trim();
+    if(!bd)return err('Chọn ngày bắt đầu.');
+    if(bd<w.min||bd>w.max)return err('Ngày bắt đầu phải từ '+taDmy(w.min)+' đến '+taDmy(w.max)+' (khai bù tối đa '+c.khaiBu+' ngày, đăng ký trước tối đa '+c.dkTruoc+' ngày; sổ tháng trước khóa sau ngày '+c.khoaSoNgay+').');
+    if(kt<bd)return err('Ngày kết thúc không được trước ngày bắt đầu.');
+    if(scDays(bd,kt)>c.toiDaChuyen)return err('Ngày kết thúc cách ngày bắt đầu quá '+c.toiDaChuyen+' ngày.');
+    if(!g1||!g2)return err('Chọn giờ bắt đầu và giờ kết thúc.');
+    if(kt===bd&&g2<=g1)return err('Giờ kết thúc phải sau giờ bắt đầu.');
+    if(!c.mucDich.includes(md))return err('Chọn mục đích công tác.');
+    if(nd.length<5)return err('Ghi nội dung công tác (địa điểm, khách hàng/công việc).');
+    if(!c.phuongTien.includes(pt))return err('Chọn phương tiện.');
+    const ym=bd.slice(0,7),key=me+'_'+ym,mine=sfsItems(await sfsOwn(ym)).filter(x=>x.bd===bd&&x.tt!=='Đã hủy');
+    if(mine.some(x=>x.gioBd===g1&&x.gioKt===g2&&scNorm(x.noiDung)===scNorm(nd)))return err('Lượt này đã đăng ký rồi (trùng ngày, giờ và nội dung).');
+    const trung=mine.filter(x=>x.kt===bd&&kt===bd&&g1<x.gioKt&&x.gioBd<g2);
+    if(trung.length&&d.xacNhanTrung!==true)return{error:'trung',message:'Trùng giờ với '+trung.map(x=>x.gioBd+'–'+x.gioKt+' '+x.noiDung.slice(0,40)).join('; ')+'. Vẫn đăng ký?'};
+    const now=sfsNowIso(),ma='CT'+now.slice(2,4)+now.slice(5,7)+now.slice(8,10)+now.slice(11,13)+now.slice(14,16)+now.slice(17,19)+String(Math.floor(Math.random()*90+10));
+    const en={ma,dkLuc:now,bd,gioBd:g1,kt,gioKt:g2,mucDich:md,noiDung:nd,pt,tt:'Phê duyệt',xlBoi:'',xlLuc:'',lyDo:'',nguon:'Ứng dụng',co:'',email:'Đang gửi',sync:''};
+    const head={id:me,ten:S.fs.ten,pb:S.fs.pb,pbm:S.fs.pbm,vt:S.user.vaiTro,ym,ctp:!!S.fs.ctp};
+    SFS.docs[key]={...(SFS.docs[key]||head),...head,e:{...((SFS.docs[key]||{}).e||{}),[ma]:en}}; // hiện ngay trên máy
+    sfsWrite(key,{...head,e:{[ma]:en}},()=>api('sct_add',{token:S.token,...d}));
+    return{...await sctFs('sct_load',{thang:ym}),added:ma,mail:'Lãnh đạo phòng được thông báo trong giây lát.',loaiTru:sfsLt(en,c)};
+  }
+  if(action==='sct_cancel'){
+    const key=Object.keys(SFS.docs).find(k=>k.startsWith(me+'_')&&SFS.docs[k]?.e?.[d.ma]),x=key&&SFS.docs[key].e[d.ma];
+    if(!x)return err('Không tìm thấy lượt đăng ký của anh/chị.');
+    if(x.tt!=='Phê duyệt')return err('Lượt này đang ở trạng thái "'+x.tt+'".');
+    if(sfsLocked(x.bd,t,c))return err('Sổ tháng '+x.bd.slice(5,7)+'/'+x.bd.slice(0,4)+' đã khóa.');
+    const ch={tt:'Đã hủy',xlBoi:S.fs.ten,xlLuc:sfsNowTxt(),lyDo:'Cán bộ tự hủy',sync:''};Object.assign(x,ch);
+    sfsWrite(key,{e:{[d.ma]:ch}},()=>api('sct_cancel',{token:S.token,ma:d.ma}));
+    return{...await sctFs('sct_load',{thang:x.bd.slice(0,7)}),cancelled:d.ma};
+  }
+  // ----- Quản lý (I010) -----
+  const cl=S.fs.cl||{},byMa=m=>c.phong.find(p=>p.ma===m),scope=(cl.s||[]).map(byMa).filter(Boolean).map(p=>p.pb),tuChoi=(cl.t||[]).map(byMa).filter(Boolean).map(p=>p.pb);
+  const maOf=pb=>(c.phong.find(p=>p.pb===pb)||{}).ma;
+  if(!scope.length)throw new Error('no-scope');
+  if(action==='sctq_reject'||action==='sctq_restore'){
+    const tt=action==='sctq_reject'?'Từ chối':'Phê duyệt',lyDo=String(d.lyDo||'').trim().slice(0,300);
+    if(tt==='Từ chối'&&lyDo.length<3)return err('Ghi lý do từ chối.');
+    let key=null,doc=null;for(const k in SFS.q)for(const x of SFS.q[k]||[])if(x.e&&x.e[d.ma]){doc=x;key=x.id+'_'+x.ym}
+    const x=doc&&doc.e[d.ma];if(!x||!scope.includes(doc.pb))return err('Không tìm thấy lượt đăng ký.');
+    if(!tuChoi.includes(doc.pb))return{error:'forbidden',message:'Chỉ lãnh đạo phòng '+doc.pb+' được từ chối/khôi phục.'};
+    if(doc.id===me&&!cl.f)return{error:'forbidden',message:'Không tự từ chối lượt đăng ký của chính mình.'};
+    if(sfsLocked(x.bd,t,c))return err('Sổ tháng '+x.bd.slice(5,7)+'/'+x.bd.slice(0,4)+' đã khóa.');
+    if(tt==='Từ chối'&&x.tt!=='Phê duyệt')return err('Lượt này đang ở trạng thái "'+x.tt+'".');
+    if(tt==='Phê duyệt'&&x.tt!=='Từ chối')return err('Chỉ khôi phục được lượt đã từ chối.');
+    const ch={tt,xlBoi:S.fs.ten,xlLuc:sfsNowTxt(),lyDo:tt==='Từ chối'?lyDo:'Khôi phục phê duyệt',sync:''};Object.assign(x,ch);
+    sfsWrite(key,{e:{[d.ma]:ch}},()=>api(action,{token:S.token,...d}));
+    return{...await sctFs('sctq_load',{pb:d.pb,thang:d.thang}),done:d.ma};
+  }
+  if(action==='sctq_load'){
+    const ym=pub.months.includes(d.thang)?d.thang:t.slice(0,7),pbs=d.pb&&scope.includes(d.pb)?[d.pb]:scope,cur=t.slice(0,7);
+    const lists=await Promise.all(pbs.map(pb=>sfsPhong(maOf(pb),ym))),docs=lists.flat().filter(x=>pbs.includes(x.pb)||pbs.includes((byMa(x.pbm)||{}).pb));
+    const curDocs=ym===cur?docs:(await Promise.all(pbs.map(pb=>sfsPhong(maOf(pb),cur)))).flat();
+    const items=docs.flatMap(sfsItems),[from]=[ym+'-01'];
+    const homNay=curDocs.flatMap(sfsItems).filter(x=>x.tt==='Phê duyệt'&&x.bd<=t&&x.kt>=t).sort((a,b)=>a.gioBd.localeCompare(b.gioBd));
+    return{ok:true,today:t,thang:ym,pb:pbs.length===1?pbs[0]:'',me:S.fs.ten,role:{scope,tuChoi,full:!!cl.f},
+      cfg:{...pub,phong:c.phong.filter(p=>scope.includes(p.pb)).map(p=>({pb:p.pb,ten:p.ten}))},
+      homNay:homNay.map(x=>sfsOut(x,c,t)),items:items.sort((a,b)=>String(b.dkLuc).localeCompare(String(a.dkLuc))).map(x=>sfsOut(x,c,t)),
+      tongHop:sfsTh(items,c).map(({id,ten,pb,ctp,soLuot,soNgay,ngay,du,tien})=>({id,ten,pb,ctp,soLuot,soNgay,ngay,du,tien})),khoa:sfsLocked(from,t,c),khoaNgay:sfsLockDay(from,c),fs:true};
+  }
+  throw new Error('unsupported');
+}
 
 /* Xem thử (không có máy chủ): dữ liệu mẫu, tên giả trừ cán bộ điện toán do chi nhánh cung cấp */
 const NPD={dt:[{id:'90001',ten:'Nguyễn Thanh Tâm',gt:'Nam',dt:''},{id:'90002',ten:'Trần Quốc Vinh',gt:'Nam',dt:''}],dp:[{ten:'Phòng Tổ chức Tổng hợp',dt:''}],ds:null,seq:3};

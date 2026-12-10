@@ -24,6 +24,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+
+## v2.13.0 · 10/12/2026 – Sổ công tác trên Firestore (đợt 1 phương án B)
+- Code.gs PHẦN 21: sct/<ID>_<tháng>, cong/sct_cfg; vé Firebase kèm quyền sổ công tác; đối soát Firestore → Sheet (sct_fs_sync, quét 10 phút, trước PDF/báo cáo/gửi ca); đường cũ ghi song song; menu *Đưa sổ công tác lên Firestore*, *Đồng bộ sổ công tác ngay*. Công tắc FS_SCT.
+- index.html: Sổ công tác / Quản lý sổ công tác đọc-ghi thẳng Firestore, cập nhật tức thì; lỗi → đường Apps Script.
+- firestore.rules v2.13.0 (thêm sct). tocdo.html đo thêm sổ công tác.
+
 ## v2.12.0 · 10/12/2026 – Firestore giai đoạn 1
 - Code.gs PHẦN 20: công tắc FS_BAT / FS_THONG_BAO / FS_NGHI_PHEP (sheet HeThong); lịch nghỉ → `cong/np`; tín hiệu thông báo → `tbv/cb_<ID>` (ghi lô); phiên đăng nhập trả `fs`. Menu *Cài đặt Firestore (giai đoạn 1)*.
 - index.html: đăng nhập Firebase chạy ngầm (1 lần/máy, tự gia hạn), lưu đệm trên máy; thông báo và lịch nghỉ nhận tức thì; bỏ hỏi máy chủ mỗi 60 giây khi Firestore chạy (giữ 10 phút/lần để an toàn); lỗi thì tự quay về cách cũ.

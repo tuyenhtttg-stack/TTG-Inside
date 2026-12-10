@@ -38,6 +38,8 @@ async function run(){
       ['Thông báo của tôi','Kiểm tra có thông báo mới',()=>post('tb_poll',{token:s.token,v:''}),()=>get(doc(db,'tbv',uid))],
       ['Lịch nghỉ điện toán','Thông báo đỏ trên trang chủ',()=>post('verify',{token:s.token}),()=>get(doc(db,'cong','np'))]
     ];
+    const ym=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()).slice(0,7);
+    if((s.apps||[]).includes('I009')&&s.fs&&s.fs.sct)tests.push(['Sổ công tác của tôi','Mở màn hình sổ công tác',()=>post('sct_load',{token:s.token}),()=>get(doc(db,'sct',uid.slice(3)+'_'+ym))]);
     for(const [ten,mo,fa,ff] of tests){
       const a=[],f=[];
       for(let i=0;i<N;i++){st(ten+': lần '+(i+1)+'/'+N);let t=performance.now();const r=await fa();if(r&&r.error)throw new Error('Apps Script: '+(r.message||r.error));a.push(performance.now()-t);

@@ -1,22 +1,50 @@
 rules_version = '2';
-// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore, giai đoạn 1 (v2.12.0)
-// Máy cán bộ chỉ được ĐỌC; mọi dữ liệu do Apps Script (khóa quản trị) ghi.
+// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.13.0
+// Vé Firebase do Apps Script cấp: uid = cb_<ID cán bộ>; token.sct = quyền sổ công tác
+//   g: được ghi sổ · p: mã phòng của mình · s: mã các phòng được xem · t: mã các phòng được từ chối · f: toàn quyền
 service cloud.firestore {
   match /databases/{database}/documents {
     function canBo() { return request.auth != null && request.auth.uid.matches('cb_[0-9A-Za-z]+'); }
+    function myId() { return request.auth.uid.split('_')[1]; }
+    function sc() { return request.auth.token.sct; }
 
-    // Kiểm tra kết nối (trang fbtest.html / tocdo.html)
+    // Kiểm tra kết nối (fbtest.html / tocdo.html)
     match /_kiemtra/{doc} {
       allow read: if canBo();
       allow write: if canBo() && doc == 'may_' + request.auth.uid;
     }
-    // Dữ liệu chung toàn chi nhánh: lịch nghỉ điện toán (cong/np)…
+    // Dữ liệu chung: lịch nghỉ điện toán, cấu hình sổ công tác… (chỉ Apps Script ghi)
     match /cong/{doc} {
       allow read: if canBo();
     }
-    // Tín hiệu thông báo riêng từng cán bộ: chỉ chính người đó đọc được
+    // Tín hiệu thông báo riêng: chỉ chính chủ đọc
     match /tbv/{uid} {
       allow read: if canBo() && request.auth.uid == uid;
+    }
+    // Sổ công tác: sct/<ID>_<yyyy-mm>
+    match /sct/{docId} {
+      // Đọc sổ của mình (kể cả tháng chưa có lượt)
+      allow get: if canBo() && docId.matches(myId() + '_[0-9]{4}-[0-9]{2}');
+      // Lãnh đạo: đọc / truy vấn sổ cán bộ các phòng được xem (truy vấn phải lọc pbm ==)
+      allow read: if canBo() && resource.data.pbm in sc().s;
+      // Tạo sổ tháng mới: chỉ của chính mình, đúng phòng, được quyền ghi sổ
+      allow create: if canBo() && sc().g == true
+        && docId == myId() + '_' + request.resource.data.ym
+        && request.resource.data.id == myId()
+        && request.resource.data.pbm == sc().p
+        && request.resource.data.ym.matches('[0-9]{4}-[0-9]{2}');
+      // Cập nhật: không đổi chủ sổ/tháng; chủ sổ (thêm/hủy lượt) hoặc lãnh đạo phòng được từ chối/khôi phục
+      allow update: if canBo()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.ym == resource.data.ym
+        && (
+          (docId.matches(myId() + '_.*') && sc().g == true
+             && (request.resource.data.pbm == resource.data.pbm || request.resource.data.pbm == sc().p))
+          || (resource.data.pbm in sc().t
+             && request.resource.data.pbm == resource.data.pbm
+             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['e', 'dirty', 'v']))
+        );
+      allow delete: if false;
     }
     // Mọi đường dẫn khác: chặn
   }

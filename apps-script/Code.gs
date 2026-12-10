@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.12.0 · 10/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.13.0 · 10/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -90,6 +90,8 @@ function onOpen() {
     .addItem('Cài khóa Firebase (FIREBASE_SA)', 'caiKhoaFirebase')
     .addItem('Kiểm tra kết nối Firestore', 'kiemTraFirestore')
     .addItem('Cài đặt Firestore (giai đoạn 1)', 'caiDatFirestore')
+    .addItem('Đưa sổ công tác lên Firestore (bật FS_SCT)', 'caiDatSctFirestore')
+    .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -466,7 +468,8 @@ function route_(body) {
       case 'np_load':    return apiNpLoad_(body);
       case 'np_save':    return apiNpSave_(body);
       case 'np_huy':     return apiNpHuy_(body);
-      case 'fb_token':   return apiFbToken_(body);
+      case 'fb_token':   return apiFbToken2_(body);
+      case 'sct_fs_sync': return apiSctFsSync_(body);
       default:       return { error: 'bad_request' };
     }
 }
@@ -515,7 +518,7 @@ function session_(u) {
   const base = userApps_(u);
   return { user: { ten: firstName_(u.hoTen), xungHo: u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị', phongBan: u.pb, maPhongBan: u.maPB || '', loaiPhongBan: u.loaiPB || '', vaiTro: u.vt },
            apps: npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
-           tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), fs: fsSession_(u), expires: endOfDayIso_() };
+           tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), fs: fsSession2_(u), expires: endOfDayIso_() };
 }
 
 /* ---------- Phiên đăng nhập: có hiệu lực đến hết ngày (giờ Việt Nam) ---------- */
@@ -3072,6 +3075,7 @@ function apiSctAdd_(b) {
   } finally { lock.releaseLock(); }
   const mail = sctNotify_(rec, cfg);
   try { f.getSheetByName(rec.sheet).getRange(rec.row, SC.EMAIL + 1).setValue(mail.status); } catch (e) {}
+  fsSctPutSafe_(Object.assign({}, rec, { dkLuc: Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm:ss"), nguon: 'Ứng dụng', email: mail.status }));
   log_(user.id, user.hoTen, 'Đăng ký công tác', SCT_APP, rec.ma + ' · ' + sctDmy_(bd) + ' ' + gioBd + ' · ' + mucDich, '');
   return Object.assign(apiSctLoad_({ token: b.token, thang: bd.slice(0, 7) }), { added: rec.ma, mail: mail.text, loaiTru: sctLoaiTru_(rec, cfg) });
 }
@@ -3090,6 +3094,7 @@ function apiSctCancel_(b) {
     f.getSheetByName(x.sheet).getRange(x.row, SC.TT + 1, 1, 4).setValues([[SCT_ST.HUY, user.hoTen + ' (' + user.id + ')', new Date(), 'Cán bộ tự hủy']]);
   } finally { lock.releaseLock(); }
   log_(user.id, user.hoTen, 'Hủy lượt công tác', SCT_APP, x.ma + ' · ' + sctDmy_(x.bd), '');
+  fsSctPutSafe_(Object.assign({}, x, { tt: SCT_ST.HUY, xlBoi: user.hoTen, xlLuc: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), lyDo: 'Cán bộ tự hủy' }));
   return Object.assign(apiSctLoad_({ token: b.token, thang: x.bd.slice(0, 7) }), { cancelled: x.ma });
 }
 
@@ -3139,6 +3144,7 @@ function sctEmail_(x, cfg) {
 }
 /** Lịch 2 ca/ngày: gom các lượt "Chờ gửi ca" của mỗi phòng thành 1 email */
 function sctGuiTheoCa(e) {
+  fsSctSweepSafe_();
   const cfg = sctConfig_(true), f = sctFile_(), today = sctToday_(), report = [];
   const rows = sctRows_(f, sctAdd_(today, -40), sctAdd_(today, cfg.dkTruoc)).filter(x => x.email === 'Chờ gửi ca');
   cfg.phong.filter(p => p.on).forEach(p => {
@@ -3193,11 +3199,13 @@ function sctSetTt_(b, tt) {
     f.getSheetByName(x.sheet).getRange(x.row, SC.TT + 1, 1, 4).setValues([[tt, user.hoTen + ' (' + user.id + ')', new Date(), tt === SCT_ST.TC ? lyDo : 'Khôi phục phê duyệt']]);
   } finally { lock.releaseLock(); }
   log_(user.id, user.hoTen, tt === SCT_ST.TC ? 'Từ chối phê duyệt công tác' : 'Khôi phục phê duyệt công tác', SCT_APP_QL, x.ma + ' · ' + x.ten + ' · ' + sctDmy_(x.bd) + (lyDo ? ' · ' + lyDo : ''), '');
+  fsSctPutSafe_(Object.assign({}, x, { tt, xlBoi: user.hoTen, xlLuc: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), lyDo: tt === SCT_ST.TC ? lyDo : 'Khôi phục phê duyệt' }));
   return Object.assign(apiSctqLoad_({ token: b.token, thang: b.thang, pb: b.pb }), { done: x.ma });
 }
 /** Xuất PDF: loai = 'bc' (Báo cáo sổ công tác và chấm công tác phí) | 'bcc' (Bảng chấm công công tác phí) */
 function apiSctqPdf_(b) {
   const g = sctGuard_(b, SCT_APP_QL); if (g.error) return g;
+  fsSctSweepSafe_(); // lượt ghi trên Firestore phải có trong Sheet trước khi xuất PDF
   const { user, cfg, role } = g, today = sctToday_();
   const pb = String(b.pb || ''); if (!role.scope.includes(pb)) return { error: 'invalid', message: 'Chọn một phòng để xuất PDF.' };
   const ym = sctMonths_(cfg, today).includes(String(b.thang || '')) ? String(b.thang) : today.slice(0, 7);
@@ -3275,6 +3283,7 @@ function sctPdfBangChamCong_(pb, ym, cfg) {
 }
 /** Ngày 1 hằng tháng: gửi mỗi phòng 2 PDF tháng trước cho Trưởng phòng. Chạy tay từ menu: hỏi gửi tháng nào */
 function sctBaoCaoThang(e) {
+  fsSctSweepSafe_();
   const manual = !(e && e.triggerUid), today = sctToday_();
   if (!manual && today.slice(8, 10) !== '01') return;
   const cfg = sctConfig_(true), ym = sctAdd_(today.slice(0, 8) + '01', -1).slice(0, 7), report = [];
@@ -5945,7 +5954,7 @@ function hamNong(force) {
   run('dùng thử', () => { c.remove('dt_cfg'); dungThuMap_(); });
   run('thẻ ATM', () => taConfig_(true));
   run('ủy quyền', () => uqConfig_(true));
-  run('sổ công tác', () => sctConfig_(true));
+  run('sổ công tác', () => { const c = sctConfig_(true); if (fsCfg_().sct) { fsSctCfgPush_(c); fsSctSweep_(); } });
   run('đặt xe', () => dxConfig_(true));
   run('giao việc', () => gvConfig_(true));
   run('chi phí', () => cpConfig_(true));
@@ -6391,7 +6400,7 @@ function fsCfg_() {
   const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
   try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
   const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
-  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1' };
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1' };
   try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
@@ -6438,4 +6447,190 @@ function caiDatFirestore() {
   try { const ids = Object.values(loadData_(true).users).filter(u => u.tt === TT.ON).map(u => u.id); fsTinHieuTb_(ids); kq.push('✔ Tạo tín hiệu thông báo cho ' + ids.length + ' cán bộ'); } catch (e) { kq.push('✘ Tín hiệu thông báo: ' + e.message); }
   ui.alert('Firestore – giai đoạn 1', (them.length ? 'Đã thêm công tắc vào sheet HeThong: ' + them.join(', ') + '.\n' : '') + kq.join('\n') +
     '\n\nTiếp theo:\n1) Firebase → Firestore Database → Rules: dán quy tắc giai đoạn 1 (file firestore.rules trong gói GitHub) → Publish.\n2) Triển khai → Phiên bản mới.\n3) Cập nhật GitHub, mở trang tocdo.html trên điện thoại để đo.', ui.ButtonSet.OK);
+}
+
+/* =====================================================================
+   PHẦN 21 – SỔ CÔNG TÁC TRÊN FIRESTORE (v2.13.0, đợt 1 phương án B)
+   Firestore: sct/<ID>_<yyyy-mm>  = sổ 1 cán bộ trong 1 tháng (theo ngày bắt đầu)
+                { id, ten, pb, pbm (mã phòng), vt, ym, ctp, dirty, v, e: { <mã lượt>: {…lượt…} } }
+              cong/sct_cfg        = cấu hình công khai (mục đích, phương tiện, khung giờ, hạn khai báo…)
+   - Máy cán bộ ĐỌC/GHI thẳng Firestore (quy tắc bảo mật: chỉ sổ của mình; lãnh đạo chỉ phòng mình phụ trách).
+   - Ghi xong máy gọi ngầm sct_fs_sync → Apps Script kiểm tra lại quy định, chép sang Sheet SCT_<năm>,
+     gửi popup/email lãnh đạo. Lượt quét an toàn mỗi 10 phút (hamNong) và trước khi xuất PDF/báo cáo tháng.
+   - Sheet vẫn là sổ chính cho báo cáo, PDF, chấm công tác phí. Đường cũ (Apps Script) vẫn chạy và ghi song song.
+   - Công tắc FS_SCT (sheet HeThong): 0 = quay về đường cũ hoàn toàn.
+   ===================================================================== */
+const FS_SCT_ROW = ['FS_SCT', '0', 'Sổ công tác chạy trên Firestore (1) hoặc qua Apps Script như trước (0). Chạy menu "Đưa sổ công tác lên Firestore" để bật lần đầu.'];
+
+/** Vé Firebase: quyền sổ công tác đưa vào claims để quy tắc bảo mật dùng */
+function fbClaims_(u) {
+  const c = { vt: u.vt || '', pb: u.maPB || '' };
+  try {
+    const cfg = sctConfig_(), r = sctRole_(u, cfg), ma = pb => (cfg.phong.find(p => p.pb === pb) || {}).ma || '';
+    c.sct = { g: !!r.canGhi, p: r.myPb ? ma(r.myPb) : '', s: r.scope.map(ma).filter(Boolean), t: r.tuChoi.map(ma).filter(Boolean), f: !!r.full, c: !!r.ctp };
+  } catch (e) { c.sct = { g: false, p: '', s: [], t: [], f: false, c: false }; }
+  c.ch = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(c))).slice(0, 10);
+  return c;
+}
+function apiFbToken2_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  try { const u = v.user; return { ok: true, project: FB_PROJECT, uid: 'cb_' + u.id, ft: fbCustomToken_('cb_' + u.id, fbClaims_(u)) }; }
+  catch (e) { return { error: 'fb', message: 'Chưa cấp được vé Firebase: ' + e.message }; }
+}
+/** Phiên đăng nhập: thêm công tắc sổ công tác + thông tin để máy tự ghi sổ */
+function fsSession2_(u) {
+  const s = fsSession_(u); if (!s.on) return s;
+  const c = fbClaims_(u); s.ch = c.ch;
+  let sct = false; try { sct = fsCfg_().sct; } catch (e) {}
+  if (sct) Object.assign(s, { sct: true, ten: u.hoTen, pb: u.pb, pbm: c.sct.p, ctp: c.sct.c, cl: { s: c.sct.s, t: c.sct.t, f: c.sct.f } });
+  return s;
+}
+
+/* ---------- Chuyển đổi lượt ⇄ Firestore ---------- */
+const fsSctKey_ = (id, ym) => 'sct/' + id + '_' + ym;
+function fsSctEntry_(x) {
+  return { ma: x.ma, dkLuc: x.dkLuc || '', bd: x.bd, gioBd: x.gioBd, kt: x.kt || x.bd, gioKt: x.gioKt, mucDich: x.mucDich || '', noiDung: x.noiDung || '', pt: x.pt || '',
+    tt: x.tt || SCT_ST.OK, xlBoi: x.xlBoi || '', xlLuc: x.xlLuc || '', lyDo: x.lyDo || '', nguon: x.nguon || '', co: x.co || '', email: x.email || '', sync: 'ok' };
+}
+function fsSctHead_(x, cfg, users) {
+  const u = users[x.id], pb = u ? u.pb : x.pb;
+  return { id: x.id, ten: u ? u.hoTen : x.ten, pb, pbm: (cfg.phong.find(p => p.pb === pb) || cfg.phong.find(p => p.pb === x.pb) || {}).ma || '',
+    vt: u ? u.vt : (x.vt || ''), ym: x.bd.slice(0, 7), ctp: sctCtpOf_(x, users, cfg) };
+}
+/** Ghi 1 lượt (đường cũ) sang Firestore – giữ hai bên luôn khớp */
+function fsSctPut_(x) {
+  if (!fsCfg_().sct || !x || !x.id || !x.bd) return;
+  const cfg = sctConfig_(), users = loadData_().users, head = fsSctHead_(x, cfg, users), en = fsSctEntry_(x);
+  const f = {}; Object.keys(head).forEach(k => f[k] = fsVal_(head[k]));
+  f.e = { mapValue: { fields: { [x.ma]: fsVal_(en) } } };
+  const body = { writes: [{ update: { name: FS_DOC + '/' + fsSctKey_(x.id, head.ym), fields: f }, updateMask: { fieldPaths: Object.keys(head).concat(['e.`' + x.ma + '`']) } }] };
+  fsCommitRaw_(body);
+}
+function fsSctPutSafe_(x) { try { fsSctPut_(x); } catch (e) { console.warn('fsSctPut_ ' + e.message); } }
+function fsCommitRaw_(body) {
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + FS_DOC + ':commit', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + fbAccess_() }, payload: JSON.stringify(body) });
+  const code = r.getResponseCode();
+  if (code >= 300) { const t = r.getContentText(); const err = new Error('Firestore commit ' + code + ': ' + t.slice(0, 200)); err.precondition = /FAILED_PRECONDITION|ABORTED/.test(t); throw err; }
+  return JSON.parse(r.getContentText() || '{}');
+}
+/** Cấu hình công khai cho máy */
+function fsSctCfgPush_(cfg) {
+  cfg = cfg || sctConfig_();
+  fsSet_('cong/sct_cfg', { v: Date.now(), soNgayToiThieu: cfg.soNgayToiThieu, mucChi: cfg.mucChi, mucDich: cfg.mucDich, mdLoaiTru: cfg.mdLoaiTru, phuongTien: cfg.phuongTien,
+    ptLoaiTru: cfg.ptLoaiTru, tuKhoa: cfg.tuKhoa, khungGio: cfg.khungGio, toiDaChuyen: cfg.toiDaChuyen, khoaSoNgay: cfg.khoaSoNgay, khaiBu: cfg.khaiBu, dkTruoc: cfg.dkTruoc,
+    lichSuTu: cfg.lichSuTu, phong: cfg.phong.filter(p => p.on).map(p => ({ pb: p.pb, ten: p.ten, ma: p.ma })) });
+}
+
+/* ---------- Đối soát Firestore → Sheet ---------- */
+/** Kiểm tra lại 1 lượt mới do máy ghi (cùng quy định với apiSctAdd_). Trả '' nếu hợp lệ */
+function sctKiemMoi_(en, head, cfg, users, rows) {
+  const u = users[head.id]; if (!u || u.tt !== TT.ON) return 'cán bộ không còn hoạt động';
+  if (!sctRole_(u, cfg).canGhi) return 'tài khoản không thuộc các phòng ghi sổ';
+  const now = Date.now(), dk = Date.parse(String(en.dkLuc || '').slice(0, 19) + '+07:00');
+  const day = !isNaN(dk) && Math.abs(now - dk) < 2 * 864e5 ? String(en.dkLuc).slice(0, 10) : sctToday_(), w = sctWindow_(day, cfg);
+  const bd = uqYmd_(en.bd), kt = uqYmd_(en.kt) || bd, g1 = sctHm_(en.gioBd), g2 = sctHm_(en.gioKt);
+  if (!bd || bd < w.min || bd > w.max) return 'ngày bắt đầu ngoài thời hạn khai báo';
+  if (kt < bd || taDays(bd, kt) > cfg.toiDaChuyen) return 'ngày kết thúc không hợp lệ';
+  if (!g1 || !g2 || (kt === bd && g2 <= g1)) return 'giờ không hợp lệ';
+  if (!cfg.mucDich.includes(en.mucDich)) return 'mục đích không có trong danh sách';
+  if (String(en.noiDung || '').trim().length < 5) return 'thiếu nội dung công tác';
+  if (!cfg.phuongTien.includes(en.pt)) return 'phương tiện không có trong danh sách';
+  if (rows.some(x => x.ma !== en.ma && x.tt !== SCT_ST.HUY && x.bd === bd && x.gioBd === g1 && x.gioKt === g2 && sctNorm_(x.noiDung) === sctNorm_(en.noiDung))) return 'trùng lượt đã đăng ký';
+  return '';
+}
+const fsSctDate_ = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):?(\d{2})?/.exec(String(iso || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : new Date(); };
+/** Đối soát 1 sổ (doc Firestore dạng thô có updateTime) với Sheet */
+function fsSctReconcile_(raw, cfg, users, f) {
+  const d = fsJs_({ mapValue: { fields: raw.fields || {} } }), entries = d.e || {}, id = String(d.id || ''), ym = String(d.ym || '');
+  if (!/^9?\d{4,6}$/.test(id) || !/^\d{4}-\d{2}$/.test(ym)) return 0;
+  const [from, to] = sctMonthRange_(ym);
+  const rows = sctRows_(f, from, to).filter(x => x.id === id), byMa = {}; rows.forEach(x => byMa[x.ma] = x);
+  const changed = {}, nowTxt = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), u = users[id];
+  Object.keys(entries).forEach(ma => {
+    const en = Object.assign({}, entries[ma], { ma }), x = byMa[ma];
+    if (!x) {                                   // lượt mới ghi từ máy
+      const loi = sctKiemMoi_(en, d, cfg, users, rows);
+      if (loi) Object.assign(en, { tt: SCT_ST.HUY, xlBoi: 'Hệ thống', xlLuc: nowTxt, lyDo: 'Không hợp lệ: ' + loi });
+      const bd = uqYmd_(en.bd), kt = uqYmd_(en.kt) || bd, sh = sctYearSheet_(f, +bd.slice(0, 4), true), row = new Array(SCT_NCOL).fill('');
+      Object.assign(row, { [SC.MA]: ma, [SC.DK_LUC]: fsSctDate_(en.dkLuc), [SC.ID]: id, [SC.TEN]: u ? u.hoTen : d.ten, [SC.PB]: u ? u.pb : d.pb, [SC.VT]: u ? u.vt : d.vt,
+        [SC.NGAY_BD]: sctDate_(bd), [SC.GIO_BD]: sctHm_(en.gioBd), [SC.NGAY_KT]: sctDate_(kt), [SC.GIO_KT]: sctHm_(en.gioKt), [SC.MUC_DICH]: en.mucDich, [SC.NOI_DUNG]: String(en.noiDung || '').slice(0, 500),
+        [SC.PT]: en.pt, [SC.TT]: en.tt || SCT_ST.OK, [SC.XL_BOI]: en.xlBoi || '', [SC.XL_LUC]: en.xlLuc || '', [SC.XL_LY_DO]: en.lyDo || '', [SC.NGUON]: 'Ứng dụng', [SC.EMAIL]: 'Đang gửi' });
+      sh.getRange(sh.getLastRow() + 1, 1, 1, SCT_NCOL).setValues([row]);
+      const rec = { ma, id, ten: u ? u.hoTen : d.ten, pb: u ? u.pb : d.pb, vt: u ? u.vt : d.vt, bd, gioBd: sctHm_(en.gioBd), kt, gioKt: sctHm_(en.gioKt), mucDich: en.mucDich, noiDung: en.noiDung, pt: en.pt, tt: en.tt };
+      let st = 'Không gửi (lượt không hợp lệ)';
+      if (!loi && en.tt === SCT_ST.OK) st = sctNotify_(rec, cfg).status;
+      if (loi) try { tbGui_([id], { app: SCT_APP, view: 'so-cong-tac', tieuDe: 'Lượt công tác chưa được ghi nhận', noiDung: sctDmy_(bd) + ' ' + rec.gioBd + ' · ' + en.mucDich + '\nLý do: ' + loi + '. Anh/chị kiểm tra và đăng ký lại.' }); } catch (e) {}
+      try { sh.getRange(sh.getLastRow(), SC.EMAIL + 1).setValue(st); } catch (e) {}
+      en.email = st; en.sync = 'ok'; changed[ma] = en;
+      log_(id, rec.ten, loi ? 'Lượt công tác không hợp lệ' : 'Đăng ký công tác', SCT_APP, ma + ' · ' + sctDmy_(bd) + ' ' + rec.gioBd + ' · ' + en.mucDich + (loi ? ' · ' + loi : '') + ' (Firestore)', '');
+    } else {                                    // đã có trong Sheet: cập nhật trạng thái nếu máy đổi (hủy / từ chối / khôi phục)
+      if (en.sync !== 'ok' && (x.tt !== en.tt || x.lyDo !== (en.lyDo || ''))) {
+        f.getSheetByName(x.sheet).getRange(x.row, SC.TT + 1, 1, 4).setValues([[en.tt, en.xlBoi || '', new Date(), en.lyDo || '']]);
+        log_(id, d.ten, en.tt === SCT_ST.HUY ? 'Hủy lượt công tác' : en.tt === SCT_ST.TC ? 'Từ chối phê duyệt công tác' : 'Khôi phục phê duyệt công tác', en.tt === SCT_ST.HUY ? SCT_APP : SCT_APP_QL,
+          ma + ' · ' + d.ten + ' · ' + sctDmy_(x.bd) + (en.lyDo ? ' · ' + en.lyDo : '') + ' (Firestore, ' + (en.xlBoi || '') + ')', '');
+      }
+      if (en.sync !== 'ok' || (x.email && en.email !== x.email)) { en.sync = 'ok'; if (x.email) en.email = x.email; changed[ma] = en; }
+    }
+  });
+  rows.forEach(x => { if (!entries[x.ma]) changed[x.ma] = fsSctEntry_(x); }); // lượt ghi bằng đường cũ / nhập Form
+  const fields = { dirty: { booleanValue: false } };
+  if (Object.keys(changed).length) fields.e = { mapValue: { fields: Object.keys(changed).reduce((o, k) => (o[k] = fsVal_(changed[k]), o), {}) } };
+  try {
+    fsCommitRaw_({ writes: [{ update: { name: raw.name, fields }, updateMask: { fieldPaths: ['dirty'].concat(Object.keys(changed).map(k => 'e.`' + k + '`')) }, currentDocument: { updateTime: raw.updateTime } }] });
+  } catch (e) { if (!e.precondition) throw e; }   // máy vừa ghi thêm: lượt quét sau xử lý tiếp
+  return Object.keys(changed).length;
+}
+/** Quét các sổ chưa đồng bộ (dirty) – hoặc 1 sổ chỉ định */
+function fsSctSweep_(docId) {
+  if (!fsCfg_().sct) return 0;
+  let raws = [];
+  if (docId) { if (!/^\d{4,7}_\d{4}-\d{2}$/.test(docId)) return 0; const r = fsReq_('get', 'sct/' + docId); if (r && r.fields) raws = [r]; }
+  else {
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + FS_DOC + ':runQuery', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + fbAccess_() }, payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'sct' }],
+        where: { fieldFilter: { field: { fieldPath: 'dirty' }, op: 'EQUAL', value: { booleanValue: true } } }, limit: 200 } }) });
+    if (r.getResponseCode() >= 300) throw new Error('Firestore runQuery ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+    raws = JSON.parse(r.getContentText() || '[]').map(x => x.document).filter(Boolean);
+  }
+  if (!raws.length) return 0;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return -1;
+  let n = 0;
+  try { const cfg = sctConfig_(), users = loadData_().users, f = sctFile_(); raws.forEach(raw => { try { n += fsSctReconcile_(raw, cfg, users, f); } catch (e) { console.error('fsSctReconcile_ ' + raw.name, e); } }); }
+  finally { lock.releaseLock(); }
+  return n;
+}
+function fsSctSweepSafe_() { try { fsSctSweep_(); } catch (e) { console.warn('fsSctSweep_ ' + e.message); } }
+/** API: máy báo vừa ghi sổ → đối soát ngay sổ đó */
+function apiSctFsSync_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  const doc = String(b.doc || '');
+  try { return { ok: true, n: fsSctSweep_(doc) }; } catch (e) { return { error: 'server', message: e.message }; }
+}
+
+/** Menu: đưa toàn bộ sổ công tác (từ LICH_SU_TU) lên Firestore và bật FS_SCT */
+function caiDatSctFirestore() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Đưa sổ công tác lên Firestore', 'Chép toàn bộ sổ công tác (từ tháng bắt đầu lịch sử) lên Firestore và bật FS_SCT = 1.\nCó thể chạy lại bất cứ lúc nào để làm mới (trước đó hệ thống tự đồng bộ các lượt cán bộ vừa ghi). Tiếp tục?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  try { fbAccess_(); } catch (e) { ui.alert('Chưa có khóa Firebase', e.message, ui.ButtonSet.OK); return; }
+  try { if (fsCfg_().sct) fsSctSweep_(); } catch (e) {}
+  const cfg = sctConfig_(true), users = loadData_(true).users, f = sctFile_(), today = sctToday_();
+  fsSctCfgPush_(cfg);
+  const rows = sctRows_(f, cfg.lichSuTu + '-01', sctAdd_(today, cfg.dkTruoc + 31)), docs = {};
+  rows.forEach(x => { if (!x.id || !x.bd) return; const h = fsSctHead_(x, cfg, users), k = x.id + '_' + h.ym;
+    const d = docs[k] = docs[k] || Object.assign(h, { dirty: false, v: Date.now(), e: {} }); d.e[x.ma] = fsSctEntry_(x); });
+  const list = Object.keys(docs).map(k => ({ path: 'sct/' + k, data: docs[k] }));
+  fsCommit_(list);
+  // bật công tắc
+  const sh = ss_().getSheetByName(HT_SH), v = sh.getDataRange().getValues(), i = v.findIndex(r => String(r[0]).trim() === 'FS_SCT');
+  if (i >= 0) sh.getRange(i + 1, 2).setValue('1'); else sh.appendRow([FS_SCT_ROW[0], '1', FS_SCT_ROW[2]]);
+  CacheService.getScriptCache().remove('fs_cfg');
+  ui.alert('Sổ công tác đã lên Firestore', 'Đã chép ' + rows.length + ' lượt của ' + new Set(rows.map(x => x.id)).size + ' cán bộ (' + list.length + ' sổ tháng) và bật FS_SCT = 1.\n\n' +
+    'Tiếp theo: dán quy tắc bảo mật mới (firestore.rules v2.13.0) → Publish; Triển khai → Phiên bản mới; cập nhật GitHub.\nMuốn quay về cách cũ: đặt FS_SCT = 0 ở sheet HeThong (dữ liệu đã đồng bộ về Sheet).', ui.ButtonSet.OK);
+}
+/** Menu: đồng bộ ngay các lượt cán bộ ghi trên Firestore về Sheet (dùng trước khi tắt FS_SCT) */
+function dongBoSctNgay() {
+  const ui = SpreadsheetApp.getUi(); let n;
+  try { n = fsSctSweep_(); } catch (e) { ui.alert('Chưa đồng bộ được', e.message, ui.ButtonSet.OK); return; }
+  ui.alert('Đồng bộ sổ công tác', n < 0 ? 'Đang có tiến trình đồng bộ khác, thử lại sau 1 phút.' : 'Đã đối soát, cập nhật ' + n + ' lượt. Sheet và Firestore đã khớp.', ui.ButtonSet.OK);
 }
