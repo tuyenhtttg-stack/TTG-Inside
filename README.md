@@ -22,6 +22,11 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+
+## v2.11.0 · 10/12/2026 – Kết nối Firestore (bước thử)
+- Code.gs: PHẦN 19 (vé Firebase `fb_token`, Firestore REST, menu *Kiểm tra kết nối Firestore*). Cần Script Property `FIREBASE_SA`.
+- `fbtest.html`: trang kiểm tra kết nối trên điện thoại (tạm thời, xóa sau khi chuyển đổi xong).
+
 ## v2.10.1 · 10/12/2026
 - Kết nối và tự thử lại máy chủ chạy ngầm, bỏ thông báo "Đang kết nối máy chủ…" trên màn hình.
 

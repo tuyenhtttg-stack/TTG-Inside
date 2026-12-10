@@ -1,0 +1,43 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kiểm tra kết nối Firestore – TTG Inside</title>
+<style>
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(180deg,#7ED3F7 0,#DFF1FB 260px,#F4FAFE 100%);color:#0B2B40;min-height:100vh}
+main{max-width:520px;margin:0 auto;padding:24px 16px 40px}
+h1{font-size:22px;margin:0 0 4px;color:#005993}p.lead{margin:0 0 16px;color:#33536A}
+.card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 10px rgba(0,89,147,.08)}
+ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #E3EEF5}li:first-child{border-top:0}
+li i{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px;background:#EEF6FB;color:#7A93A6}
+li.run i{background:#DFF1FB;color:#005993}li.ok i{background:#1E8E4F;color:#fff}li.err i{background:#D71249;color:#fff}
+li b{display:block}li small{color:#5A7487;word-break:break-word}
+.kq{margin-top:14px;border-radius:14px;padding:12px 14px;font-weight:700;display:none}.kq.ok{display:block;background:#E8F6EE;color:#1E6B3E}.kq.err{display:block;background:#FDE7EC;color:#9B0E35}
+button{margin-top:14px;width:100%;min-height:48px;border:0;border-radius:14px;background:#005993;color:#fff;font:700 16px inherit;cursor:pointer}
+</style></head><body><main>
+<h1>Kiểm tra kết nối Firestore</h1>
+<p class="lead">Trang tạm để xác nhận điện thoại đọc/ghi được cơ sở dữ liệu mới. Cần đăng nhập Không Gian Số Nội Bộ trên trình duyệt này trước.</p>
+<div class="card"><ol id="st"></ol><div class="kq" id="kq"></div><button id="again">Kiểm tra lại</button></div>
+</main>
+<script type="module">
+const API_URL='https://script.google.com/macros/s/AKfycbyZbM3O_eXOtjMCsz6P4fWkWr2yDiO3qTZsONq06biherYBhmtMJluEbm0UUfNP6_w/exec';
+const CFG={apiKey:"AIzaSyCUeDcuJCkYUtKmjjvVRl9WqhTVDB12P28",authDomain:"ttg-inside.firebaseapp.com",projectId:"ttg-inside",storageBucket:"ttg-inside.firebasestorage.app",messagingSenderId:"859230451376",appId:"1:859230451376:web:aba0dcc8f85bc0aaf5ed75"};
+const V='10.14.1',STEPS=['Đọc phiên đăng nhập Không Gian Số','Tải thư viện Firebase','Xin vé Firebase từ máy chủ Apps Script','Đăng nhập Firebase bằng vé','Đọc bản ghi kiểm tra (do Apps Script ghi)','Ghi bản ghi từ điện thoại','Đo tốc độ đọc 5 lần'];
+const st=document.getElementById('st'),kq=document.getElementById('kq');
+const draw=()=>{st.innerHTML=STEPS.map((t,i)=>'<li id="s'+i+'"><i>'+(i+1)+'</i><span><b>'+t+'</b><small></small></span></li>').join('');kq.className='kq';kq.textContent=''};
+const set=(i,c,m)=>{const e=document.getElementById('s'+i);e.className=c;e.querySelector('i').textContent=c==='ok'?'✓':c==='err'?'!':i+1;e.querySelector('small').textContent=m||''};
+async function run(){draw();let i=0;const t=()=>performance.now();
+ try{
+  set(i,'run');const s=JSON.parse(localStorage.getItem('ttg.session')||'null');if(!s||!s.token)throw new Error('Chưa đăng nhập. Mở Không Gian Số, đăng nhập, rồi quay lại trang này.');set(i++,'ok',(s.user&&s.user.ten?'Xin chào '+s.user.ten:'Có phiên đăng nhập'));
+  set(i,'run');let t0=t();const [{initializeApp},{getAuth,signInWithCustomToken},{getFirestore,doc,getDoc,setDoc,serverTimestamp}]=await Promise.all([
+    import('https://www.gstatic.com/firebasejs/'+V+'/firebase-app.js'),import('https://www.gstatic.com/firebasejs/'+V+'/firebase-auth.js'),import('https://www.gstatic.com/firebasejs/'+V+'/firebase-firestore.js')]);
+  set(i++,'ok',Math.round(t()-t0)+' ms');
+  set(i,'run');t0=t();const r=await (await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'fb_token',token:s.token})})).json();
+  if(!r.ok)throw new Error(r.message||r.error||'Máy chủ chưa cấp vé (đã dán Code v2.11.0 và Triển khai phiên bản mới chưa?)');set(i++,'ok',r.uid+' · '+Math.round(t()-t0)+' ms');
+  set(i,'run');t0=t();const app=initializeApp(CFG),auth=getAuth(app);const cred=await signInWithCustomToken(auth,r.ft);set(i++,'ok',cred.user.uid+' · '+Math.round(t()-t0)+' ms');
+  const db=getFirestore(app);
+  set(i,'run');t0=t();const d=await getDoc(doc(db,'_kiemtra','ketnoi'));if(!d.exists())throw new Error('Chưa có bản ghi. Chạy menu "Kiểm tra kết nối Firestore" trên Sheet trước.');set(i++,'ok','"'+d.data().loiChao+'" · '+Math.round(t()-t0)+' ms');
+  set(i,'run');t0=t();await setDoc(doc(db,'_kiemtra','may_'+cred.user.uid),{luc:serverTimestamp(),ua:navigator.userAgent.slice(0,120)});set(i++,'ok',Math.round(t()-t0)+' ms');
+  set(i,'run');const ms=[];for(let k=0;k<5;k++){t0=t();await getDoc(doc(db,'_kiemtra','ketnoi'));ms.push(Math.round(t()-t0))}set(i++,'ok',ms.join(' · ')+' ms');
+  kq.className='kq ok';kq.textContent='KẾT NỐI ĐẠT – chụp màn hình này gửi lại để tiếp tục chuyển đổi.';
+ }catch(e){set(i,'err',(e&&e.code?e.code+': ':'')+(e&&e.message||e));kq.className='kq err';kq.textContent='CHƯA ĐẠT ở bước '+(i+1)+' – chụp màn hình gửi lại để xử lý.'}
+}
+document.getElementById('again').onclick=run;run();
+</script></body></html>

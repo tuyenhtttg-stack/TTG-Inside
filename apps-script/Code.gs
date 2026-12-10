@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.10.0 · 09/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.11.1 · 10/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -23,6 +23,7 @@
  *   TA_SHEET_ID        : (v1.6.0) ID file cấu hình thẻ ATM KhongGianSoNoiBo_TheATM (tự tạo khi chạy Cài đặt Thẻ ATM máy thu)
  *   SCT_SHEET_ID, SCT_TMP_ID : (v2.0.0) file sổ công tác và file tạm dựng Bảng chấm công PDF (tự tạo khi chạy Cài đặt Sổ công tác)
  *   DX_SHEET_ID        : (v2.7.0) ID file đặt xe KhongGianSoNoiBo_DatXe (tự tạo khi chạy Cài đặt Đặt xe công tác)
+ *   FIREBASE_SA        : (v2.11.0) nội dung file khóa service account Firebase dự án ttg-inside (KHÔNG chia sẻ)
  *   NK_SHEET_ID        : (v2.10.0) file lưu trữ nhật ký cũ KhongGianSoNoiBo_NhatKy_LuuTru (tự tạo lúc 21 giờ khi NhatKy vượt NK_GIU_DONG)
  *   GV_SHEET_ID, GV_FOLDER_ID, GV_SEQ : (v2.9.0) file giao việc KhongGianSoNoiBo_GiaoViec, thư mục file đính kèm, số thứ tự mã việc (tự tạo khi chạy Cài đặt Giao việc)
  *   UQ_SHEET_ID, UQ_FOLDER_ID : (v1.9.0) file cấu hình + sổ giấy ủy quyền và thư mục lưu PDF (tự tạo khi chạy Cài đặt Giấy ủy quyền)
@@ -86,6 +87,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Thống kê truy cập', 'xemThongKe')
     .addItem('Xem tốc độ phản hồi (6 giờ gần nhất)', 'xemTocDo')
+    .addItem('Cài khóa Firebase (FIREBASE_SA)', 'caiKhoaFirebase')
+    .addItem('Kiểm tra kết nối Firestore', 'kiemTraFirestore')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -462,6 +465,7 @@ function route_(body) {
       case 'np_load':    return apiNpLoad_(body);
       case 'np_save':    return apiNpSave_(body);
       case 'np_huy':     return apiNpHuy_(body);
+      case 'fb_token':   return apiFbToken_(body);
       default:       return { error: 'bad_request' };
     }
 }
@@ -5928,6 +5932,7 @@ function htCfg_() {
 function hamNong(force) {
   const now = new Date(), h = +Utilities.formatDate(now, TZ, 'H'), cfg = htCfg_(), props = PropertiesService.getScriptProperties();
   try { ghiDangNhap_(); } catch (e) { console.warn('ghiDangNhap_', e); }
+  if (h === 21) { try { donThuocTinhCu_(); } catch (e) {} }
   if (h === 21 && props.getProperty('NK_LUU_NGAY') !== today_()) {
     try { const n = luuTruNhatKy_(cfg.giu); props.setProperty('NK_LUU_NGAY', today_()); if (n) console.log('Lưu trữ NhatKy: ' + n + ' dòng'); } catch (e) { console.warn('luuTruNhatKy_', e); }
   }
@@ -6235,4 +6240,131 @@ function apiNpHuy_(b) {
   npXoaDem_();
   log_(g.user.id, g.user.hoTen, 'Hủy lịch nghỉ', NP_APP, x.ma + ' · ' + x.ten, '');
   return apiNpLoad_(b);
+}
+
+/* =====================================================================
+   PHẦN 19 – KẾT NỐI FIRESTORE (v2.11.0)
+   Script Properties: FIREBASE_SA = toàn bộ nội dung file khóa service account (.json) của dự án ttg-inside.
+   - Apps Script dùng khóa này để (1) ghi/đọc Firestore với quyền quản trị (đồng bộ từ Sheet),
+     (2) cấp "vé Firebase" (custom token) cho cán bộ đã đăng nhập bằng mã ID.
+   - Khóa không bao giờ gửi về máy cán bộ; máy chỉ nhận vé có hạn 1 giờ.
+   ===================================================================== */
+const FB_PROJECT = 'ttg-inside';
+const FB_WEB_KEY = 'AIzaSyCUeDcuJCkYUtKmjjvVRl9WqhTVDB12P28'; // khóa web công khai (đã giới hạn theo tên miền)
+const FS_BASE = 'https://firestore.googleapis.com/v1/projects/' + FB_PROJECT + '/databases/(default)/documents';
+
+function fbSa_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('FIREBASE_SA');
+  if (!raw) throw new Error('Chưa có Script Property FIREBASE_SA');
+  let sa; try { sa = JSON.parse(raw); } catch (e) { throw new Error('FIREBASE_SA không phải JSON hợp lệ (dán thiếu nội dung?)'); }
+  if (!sa.private_key || !sa.client_email) throw new Error('FIREBASE_SA thiếu private_key hoặc client_email');
+  if (sa.project_id && sa.project_id !== FB_PROJECT) throw new Error('Khóa thuộc dự án ' + sa.project_id + ', không phải ' + FB_PROJECT);
+  return sa;
+}
+const b64u_ = x => Utilities.base64EncodeWebSafe(x).replace(/=+$/, '');
+function fbJwt_(payload) {
+  const sa = fbSa_(), head = b64u_(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), body = b64u_(JSON.stringify(payload));
+  const sig = Utilities.computeRsaSha256Signature(head + '.' + body, sa.private_key);
+  return head + '.' + body + '.' + b64u_(sig);
+}
+/** Mã truy cập quản trị (OAuth) cho Firestore REST, đệm 50 phút */
+function fbAccess_() {
+  const c = CacheService.getScriptCache(), hit = c.get('fb_at'); if (hit) return hit;
+  const sa = fbSa_(), now = Math.floor(Date.now() / 1000);
+  const jwt = fbJwt_({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt } });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (!j.access_token) throw new Error('Google từ chối khóa: ' + (j.error_description || j.error || r.getResponseCode()));
+  c.put('fb_at', j.access_token, 3000);
+  return j.access_token;
+}
+/** Vé Firebase cho cán bộ: uid = cb_<ID>, kèm vai trò/đơn vị để quy tắc bảo mật dùng */
+function fbCustomToken_(uid, claims) {
+  const sa = fbSa_(), now = Math.floor(Date.now() / 1000);
+  return fbJwt_({ iss: sa.client_email, sub: sa.client_email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: now, exp: now + 3600, uid, claims: claims || {} });
+}
+/* ---------- Chuyển đổi giá trị JS ⇄ Firestore REST ---------- */
+function fsVal_(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsVal_) } };
+  if (typeof v === 'object') { const f = {}; Object.keys(v).forEach(k => f[k] = fsVal_(v[k])); return { mapValue: { fields: f } }; }
+  return { stringValue: String(v) };
+}
+function fsJs_(x) {
+  if (!x) return null;
+  if ('stringValue' in x) return x.stringValue; if ('integerValue' in x) return Number(x.integerValue); if ('doubleValue' in x) return x.doubleValue;
+  if ('booleanValue' in x) return x.booleanValue; if ('timestampValue' in x) return x.timestampValue; if ('nullValue' in x) return null;
+  if ('arrayValue' in x) return (x.arrayValue.values || []).map(fsJs_);
+  if ('mapValue' in x) { const o = {}, f = x.mapValue.fields || {}; Object.keys(f).forEach(k => o[k] = fsJs_(f[k])); return o; }
+  return null;
+}
+function fsReq_(method, path, body) {
+  const r = UrlFetchApp.fetch(FS_BASE + '/' + path, { method, muteHttpExceptions: true, contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + fbAccess_() }, payload: body ? JSON.stringify(body) : undefined });
+  const code = r.getResponseCode(), j = JSON.parse(r.getContentText() || '{}');
+  if (code === 404 && method === 'get') return null;
+  if (code >= 300) throw new Error('Firestore ' + code + ': ' + ((j.error && j.error.message) || r.getContentText().slice(0, 200)));
+  return j;
+}
+function fsSet_(path, obj) { const f = {}; Object.keys(obj).forEach(k => f[k] = fsVal_(obj[k])); return fsReq_('patch', path, { fields: f }); }
+function fsGet_(path) { const d = fsReq_('get', path); return d ? fsJs_({ mapValue: { fields: d.fields || {} } }) : null; }
+function fsDel_(path) { return fsReq_('delete', path); }
+
+/** API: cấp vé Firebase cho cán bộ đang đăng nhập */
+function apiFbToken_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  try {
+    const u = v.user;
+    return { ok: true, project: FB_PROJECT, uid: 'cb_' + u.id, ft: fbCustomToken_('cb_' + u.id, { vt: u.vt || '', pb: u.maPB || '' }) };
+  } catch (e) { return { error: 'fb', message: 'Chưa cấp được vé Firebase: ' + e.message }; }
+}
+
+/** Menu: kiểm tra toàn bộ kết nối Firestore từ Apps Script */
+function kiemTraFirestore() {
+  const ui = SpreadsheetApp.getUi(), kq = [], ok = m => kq.push('✔ ' + m), loi = m => kq.push('✘ ' + m);
+  let dung = false;
+  try {
+    const sa = fbSa_(); ok('Đọc khóa FIREBASE_SA (' + sa.client_email + ')');
+    CacheService.getScriptCache().remove('fb_at');
+    let t = Date.now(); fbAccess_(); ok('Google chấp nhận khóa (' + (Date.now() - t) + ' ms)');
+    t = Date.now(); fsSet_('_kiemtra/ketnoi', { luc: new Date(), tu: 'Apps Script', loiChao: 'Kết nối Firestore thành công' }); ok('Ghi bản ghi thử (' + (Date.now() - t) + ' ms)');
+    t = Date.now(); const d = fsGet_('_kiemtra/ketnoi'); if (d && d.tu === 'Apps Script') ok('Đọc lại bản ghi thử (' + (Date.now() - t) + ' ms)'); else loi('Đọc lại không khớp');
+    fsSet_('_kiemtra/xoa', { x: 1 }); fsDel_('_kiemtra/xoa'); ok('Xóa bản ghi thử');
+    t = Date.now(); const ft = fbCustomToken_('cb_kiemtra', { vt: 'Kiểm tra' });
+    const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=' + FB_WEB_KEY, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ token: ft, returnSecureToken: true }) });
+    const j = JSON.parse(r.getContentText() || '{}');
+    if (j.idToken) ok('Cấp vé và đăng nhập Firebase Authentication (' + (Date.now() - t) + ' ms)');
+    else { const m = (j.error && j.error.message) || r.getResponseCode();
+      loi('Đăng nhập bằng vé: ' + m + (/CONFIGURATION_NOT_FOUND/.test(m) ? ' → chưa bấm Get started ở Authentication' : /API_KEY|referer|blocked/i.test(m) ? ' → khóa web đang giới hạn tên miền (bình thường; kiểm tra trên điện thoại bằng trang fbtest.html)' : '')); }
+    dung = kq.every(x => x[0] === '✔');
+  } catch (e) { loi(e.message); }
+  ui.alert(dung ? 'Firestore: KẾT NỐI ĐẠT' : 'Firestore: CHƯA ĐẠT', kq.join('\n') + (dung ? '\n\nTiếp theo: dán quy tắc bảo mật thử nghiệm, rồi mở trang fbtest.html trên điện thoại.' : ''), ui.ButtonSet.OK);
+}
+
+/** Menu: dán khóa Firebase (nội dung file .json) – dùng khi trang Cài đặt dự án chỉ cho xem (quá 50 thuộc tính) */
+function caiKhoaFirebase() {
+  const ui = SpreadsheetApp.getUi(), p = PropertiesService.getScriptProperties();
+  const don = donThuocTinhCu_();
+  const r = ui.prompt('Cài khóa Firebase', 'Mở file khóa .json bằng Notepad → Ctrl+A → Ctrl+C → dán vào ô dưới → OK.\nKhóa chỉ lưu trong Script Properties (FIREBASE_SA), không hiện lại ở đâu.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const raw = r.getResponseText().trim();
+  let sa; try { sa = JSON.parse(raw); } catch (e) { ui.alert('Chưa đúng', 'Nội dung dán vào không phải JSON hợp lệ (thiếu dấu { } hoặc dán thiếu). Thử lại.', ui.ButtonSet.OK); return; }
+  if (!sa.private_key || !sa.client_email) { ui.alert('Chưa đúng', 'Thiếu private_key / client_email – có thể anh/chị dán nhầm file firebaseConfig. Cần file tải ở Service accounts → Generate new private key.', ui.ButtonSet.OK); return; }
+  if (sa.project_id !== FB_PROJECT) { ui.alert('Chưa đúng', 'Khóa thuộc dự án "' + sa.project_id + '", cần dự án ' + FB_PROJECT + '.', ui.ButtonSet.OK); return; }
+  p.setProperty('FIREBASE_SA', JSON.stringify(sa));
+  CacheService.getScriptCache().remove('fb_at');
+  ui.alert('Đã lưu khóa Firebase', 'Tài khoản: ' + sa.client_email + (don ? '\nĐã dọn ' + don + ' bộ đếm ngày cũ trong Script Properties.' : '') +
+    '\n\nTiếp theo: chọn menu "Kiểm tra kết nối Firestore". Sau đó xóa file .json khỏi máy tính.', ui.ButtonSet.OK);
+}
+/** Xóa bộ đếm theo ngày đã qua (stat_d_, ai_d_) – chúng chỉ dùng cho ngày hiện tại */
+function donThuocTinhCu_() {
+  const p = PropertiesService.getScriptProperties(), t = today_(); let n = 0;
+  Object.keys(p.getProperties()).forEach(k => { const m = /^(stat_d_|ai_d_)(\d{8})$/.exec(k); if (m && m[2] !== t) { p.deleteProperty(k); n++; } });
+  return n;
 }
