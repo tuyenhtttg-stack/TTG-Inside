@@ -2963,7 +2963,6 @@ boot();
 </section>
 <!-- GV_HTML_END -->
 
-<div class="net-bar" id="netBar" hidden role="status"><i></i><span>Đang kết nối máy chủ…</span></div>
 <!-- ============ LỊCH NGHỈ ĐIỆN TOÁN (I021) ============ -->
 <section class="view np" id="v-nghi-phep" hidden>
  <div class="stack">
@@ -3111,7 +3110,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.10.0 · 09/12/2026';
+const APP_VERSION='2.10.1 · 10/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -3243,8 +3242,8 @@ const API_READ=/^(verify|open)$|_(load|get|list|cfg|poll|homnay|dash|pull|kiemtr
 const API_SWR=/^(tl_cfg|qrhp_cfg|thiep_cfg|hd_cfg|atm_load)$/;
 const NET={n:0};const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ridNew=()=>(crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Date.now().toString(36)+Math.random().toString(36).slice(2)).slice(0,24);
-function netBusy(d,msg){NET.n=Math.max(0,NET.n+d);const b=$('#netBar');if(!b)return;if(msg)b.querySelector('span').textContent=msg;
-  b.hidden=NET.n===0;if(!NET.n)b.querySelector('span').textContent='Đang kết nối máy chủ…'}
+/* v2.10.1: kết nối/thử lại chạy ngầm, không hiện thông báo trên màn hình (chỉ đếm để gỡ lỗi khi cần) */
+function netBusy(d){NET.n=Math.max(0,NET.n+d)}
 async function api1(action,data,signal,ms){
   const ctl=new AbortController();let to=false;const timer=setTimeout(()=>{to=true;ctl.abort()},ms||25000),onAb=()=>ctl.abort();
   signal?.addEventListener('abort',onAb);

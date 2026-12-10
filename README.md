@@ -21,6 +21,10 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 | Mã QR | Tạo QR theo yêu cầu | Biểu mẫu tạo mã: đường link, gọi điện, tin nhắn, email, danh thiếp, văn bản; ô nhập tự nhận dạng |
 
 
+
+## v2.10.1 · 10/12/2026
+- Kết nối và tự thử lại máy chủ chạy ngầm, bỏ thông báo "Đang kết nối máy chủ…" trên màn hình.
+
 ## v2.10.0 · 09/12/2026 – Tăng tốc, Lịch nghỉ điện toán (I021), khối Việc hôm nay
 **Máy chủ (Code.gs):** dán đè, chạy menu *Cài đặt tăng tốc* rồi *Cài đặt / cập nhật Lịch nghỉ điện toán (I021)*, Triển khai → Phiên bản mới.
 - Bộ nhớ đệm 6 giờ + trình kích hoạt `hamNong` làm mới mỗi 10 phút (6h–20h, chỉnh ở sheet HeThong) → đăng nhập và mở màn hình không phải mở lại các file cấu hình.
