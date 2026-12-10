@@ -1,0 +1,23 @@
+rules_version = '2';
+// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore, giai đoạn 1 (v2.12.0)
+// Máy cán bộ chỉ được ĐỌC; mọi dữ liệu do Apps Script (khóa quản trị) ghi.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function canBo() { return request.auth != null && request.auth.uid.matches('cb_[0-9A-Za-z]+'); }
+
+    // Kiểm tra kết nối (trang fbtest.html / tocdo.html)
+    match /_kiemtra/{doc} {
+      allow read: if canBo();
+      allow write: if canBo() && doc == 'may_' + request.auth.uid;
+    }
+    // Dữ liệu chung toàn chi nhánh: lịch nghỉ điện toán (cong/np)…
+    match /cong/{doc} {
+      allow read: if canBo();
+    }
+    // Tín hiệu thông báo riêng từng cán bộ: chỉ chính người đó đọc được
+    match /tbv/{uid} {
+      allow read: if canBo() && request.auth.uid == uid;
+    }
+    // Mọi đường dẫn khác: chặn
+  }
+}

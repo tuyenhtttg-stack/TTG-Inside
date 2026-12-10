@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.11.1 · 10/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.12.0 · 10/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -89,6 +89,7 @@ function onOpen() {
     .addItem('Xem tốc độ phản hồi (6 giờ gần nhất)', 'xemTocDo')
     .addItem('Cài khóa Firebase (FIREBASE_SA)', 'caiKhoaFirebase')
     .addItem('Kiểm tra kết nối Firestore', 'kiemTraFirestore')
+    .addItem('Cài đặt Firestore (giai đoạn 1)', 'caiDatFirestore')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -137,7 +138,7 @@ function onEdit(e) {
   try {
     const s = e.range.getSheet(), name = s.getName();
     if (name === NP_SH.DT || name === NP_SH.NP) { npXoaDem_(); return; }
-    if (name === HT_SH) { CacheService.getScriptCache().remove('ht_cfg'); return; }
+    if (name === HT_SH) { CacheService.getScriptCache().removeAll(['ht_cfg', 'fs_cfg']); return; }
     if (![SH.CANBO, SH.VAITRO, SH.UNGDUNG, SH.PHONGBAN].includes(name)) return;
     CacheService.getScriptCache().remove(CACHE_KEY);
     if (e.range.getRow() < 2) return;
@@ -363,7 +364,7 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg']);
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg']);
   if (silent === true) return;
   let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
   SpreadsheetApp.getActive().toast('Ứng dụng dùng dữ liệu mới ngay' + (kq ? ' (' + kq + ')' : '') + '.', 'Không Gian Số');
@@ -514,7 +515,7 @@ function session_(u) {
   const base = userApps_(u);
   return { user: { ten: firstName_(u.hoTen), xungHo: u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị', phongBan: u.pb, maPhongBan: u.maPB || '', loaiPhongBan: u.loaiPB || '', vaiTro: u.vt },
            apps: npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
-           tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), expires: endOfDayIso_() };
+           tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), fs: fsSession_(u), expires: endOfDayIso_() };
 }
 
 /* ---------- Phiên đăng nhập: có hiệu lực đến hết ngày (giờ Việt Nam) ---------- */
@@ -3406,6 +3407,7 @@ function tbGui_(ids, o) {
   } finally { if (locked) lock.releaseLock(); }
   list.forEach(u => tbBump_(u.id));
   try { tbDay_(list.map(u => u.id)); } catch (e) { console.error('tbDay_', e); }
+  try { fsTinHieuTb_(list.map(u => u.id)); } catch (e) { console.warn('fsTinHieuTb_ ' + e.message); }
   return list.length;
 }
 function tbItems_(id, sinceMs) {
@@ -5947,7 +5949,7 @@ function hamNong(force) {
   run('đặt xe', () => dxConfig_(true));
   run('giao việc', () => gvConfig_(true));
   run('chi phí', () => cpConfig_(true));
-  run('nghỉ phép', () => npDs_(true));
+  run('nghỉ phép', () => { npDs_(true); fsDayNp_(); });
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6227,7 +6229,7 @@ function apiNpSave_(b) {
     else { const n = sh.getLastRow() - 1, cur = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(r => parseInt(String(r[0]).replace(/\D/g, ''), 10) || 0) : [];
       code = 'NP-' + ('000' + (Math.max(0, ...cur) + 1)).slice(-4); row = sh.getLastRow() + 1; }
     sh.getRange(row, 1, 1, NP_HEAD.length).setValues([[code, id, dtv.ten, npVn_(tu), npVn_(den), buoi, ghiChu, g.user.hoTen, luc, NP_TT.ON]]);
-    npXoaDem_();
+    npXoaDem_(); try { fsDayNp_(); } catch (e) { console.warn('fsDayNp_ ' + e.message); }
     log_(g.user.id, g.user.hoTen, ma ? 'Sửa lịch nghỉ' : 'Thêm lịch nghỉ', NP_APP, code + ' · ' + dtv.ten + ' · ' + npVn_(tu) + (den !== tu ? '–' + npVn_(den) : '') + ' · ' + buoi, '');
   } finally { lock.releaseLock(); }
   return apiNpLoad_(b);
@@ -6237,7 +6239,7 @@ function apiNpHuy_(b) {
   const x = npDs_(true).ds.find(y => y.ma === String(b.ma || '')); if (!x) return { error: 'invalid', message: 'Không tìm thấy lần nghỉ.' };
   const sh = ss_().getSheetByName(NP_SH.NP);
   sh.getRange(x.row, 8, 1, 3).setValues([[g.user.hoTen, Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'), NP_TT.HUY]]);
-  npXoaDem_();
+  npXoaDem_(); try { fsDayNp_(); } catch (e) { console.warn('fsDayNp_ ' + e.message); }
   log_(g.user.id, g.user.hoTen, 'Hủy lịch nghỉ', NP_APP, x.ma + ' · ' + x.ten, '');
   return apiNpLoad_(b);
 }
@@ -6367,4 +6369,73 @@ function donThuocTinhCu_() {
   const p = PropertiesService.getScriptProperties(), t = today_(); let n = 0;
   Object.keys(p.getProperties()).forEach(k => { const m = /^(stat_d_|ai_d_)(\d{8})$/.exec(k); if (m && m[2] !== t) { p.deleteProperty(k); n++; } });
   return n;
+}
+
+/* =====================================================================
+   PHẦN 20 – FIRESTORE GIAI ĐOẠN 1 (v2.12.0)
+   - Máy cán bộ đăng nhập Firebase 1 lần (vé từ Apps Script), sau đó Firebase tự gia hạn – không cần gọi Apps Script nữa.
+   - Lịch nghỉ điện toán: Apps Script ghi bản tổng hợp vào cong/np → mọi máy nhận NGAY (lắng nghe trực tiếp), tự tính thông báo.
+   - Thông báo: mỗi cán bộ có tín hiệu tbv/cb_<ID>; có thông báo mới máy mới hỏi Apps Script → bỏ hỏi định kỳ 60 giây.
+   - Máy cán bộ chỉ ĐỌC; mọi thao tác GHI vẫn qua Apps Script (kiểm tra quyền, ghi Sheet).
+   - Công tắc ở sheet HeThong: FS_BAT, FS_THONG_BAO, FS_NGHI_PHEP (1 = dùng Firestore, 0 = quay về cách cũ).
+   ===================================================================== */
+const FS_CFG_BAN_DAU = [
+  ['FS_BAT', '1', 'Firestore (cơ sở dữ liệu tốc độ cao): 1 = bật, 0 = tắt toàn bộ, ứng dụng quay về chạy hoàn toàn qua Apps Script như trước.'],
+  ['FS_THONG_BAO', '1', 'Thông báo nhận tức thì qua Firestore (1) thay cho máy hỏi máy chủ mỗi 60 giây (0).'],
+  ['FS_NGHI_PHEP', '1', 'Lịch nghỉ điện toán cập nhật tức thì qua Firestore (1) hoặc theo lượt hỏi thông báo (0).']
+];
+const FS_DOC = 'projects/' + FB_PROJECT + '/databases/(default)/documents';
+
+function fsCfg_() {
+  const c = CacheService.getScriptCache(), hit = c.get('fs_cfg'); if (hit) return JSON.parse(hit);
+  const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
+  try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
+  const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1' };
+  try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
+  return cfg;
+}
+/** Ghi nhiều bản ghi trong 1 lần gọi (tối đa 500) */
+function fsCommit_(docs) {
+  if (!docs.length) return;
+  for (let i = 0; i < docs.length; i += 450) {
+    const writes = docs.slice(i, i + 450).map(d => { const f = {}; Object.keys(d.data).forEach(k => f[k] = fsVal_(d.data[k])); return { update: { name: FS_DOC + '/' + d.path, fields: f } }; });
+    const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + FS_DOC + ':commit', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + fbAccess_() }, payload: JSON.stringify({ writes }) });
+    if (r.getResponseCode() >= 300) throw new Error('Firestore commit ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  }
+}
+/** Lịch nghỉ điện toán → cong/np (chỉ lần nghỉ còn hiệu lực từ hôm qua trở đi; không có ghi chú nội bộ) */
+function fsDayNp_() {
+  if (!fsCfg_().np) return false;
+  const d = npDs_(), moc = Utilities.formatDate(new Date(Date.now() - 864e5), TZ, 'yyyy-MM-dd');
+  fsSet_('cong/np', { v: Date.now(), dt: d.dt.map(x => ({ id: x.id, ten: x.ten, gt: x.gt || '', dt: x.dt || '' })), dp: d.dp.map(x => ({ ten: x.ten, dt: x.dt || '' })),
+    ds: d.ds.filter(x => x.tt === NP_TT.ON && x.den >= moc).map(x => ({ ma: x.ma, id: x.id, ten: x.ten, tu: x.tu, den: x.den, buoi: x.buoi })) });
+  return true;
+}
+/** Tín hiệu có thông báo mới cho danh sách ID */
+function fsTinHieuTb_(ids) {
+  if (!ids.length || !fsCfg_().tb) return;
+  const v = Date.now(); fsCommit_(ids.map(id => ({ path: 'tbv/cb_' + id, data: { v } })));
+}
+/** Cấu hình Firestore gửi kèm phiên đăng nhập */
+function fsSession_(u) {
+  let c; try { c = fsCfg_(); } catch (e) { c = { on: false }; }
+  return c.on ? { on: true, tb: !!c.tb, np: !!c.np, uid: 'cb_' + u.id } : { on: false };
+}
+
+/** Menu: cài đặt giai đoạn 1 – thêm công tắc vào HeThong, đẩy dữ liệu lần đầu, hiện quy tắc bảo mật cần dán */
+function caiDatFirestore() {
+  const ui = SpreadsheetApp.getUi(), ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(HT_SH);
+  if (!sh) { caiDatTangToc(); sh = ss.getSheetByName(HT_SH); }
+  const keys = sh.getDataRange().getValues().map(r => String(r[0]).trim()), them = [];
+  FS_CFG_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { sh.appendRow(r); them.push(r[0]); } });
+  CacheService.getScriptCache().removeAll(['fs_cfg', 'ht_cfg']);
+  const kq = [];
+  try { fbAccess_(); kq.push('✔ Khóa Firebase hợp lệ'); } catch (e) { ui.alert('Chưa có khóa', e.message + '\nChạy menu "Cài khóa Firebase" trước.', ui.ButtonSet.OK); return; }
+  try { kq.push(fsDayNp_() ? '✔ Đã đẩy lịch nghỉ điện toán lên Firestore' : '• Lịch nghỉ: đang tắt (FS_NGHI_PHEP = 0)'); } catch (e) { kq.push('✘ Lịch nghỉ: ' + e.message); }
+  try { const ids = Object.values(loadData_(true).users).filter(u => u.tt === TT.ON).map(u => u.id); fsTinHieuTb_(ids); kq.push('✔ Tạo tín hiệu thông báo cho ' + ids.length + ' cán bộ'); } catch (e) { kq.push('✘ Tín hiệu thông báo: ' + e.message); }
+  ui.alert('Firestore – giai đoạn 1', (them.length ? 'Đã thêm công tắc vào sheet HeThong: ' + them.join(', ') + '.\n' : '') + kq.join('\n') +
+    '\n\nTiếp theo:\n1) Firebase → Firestore Database → Rules: dán quy tắc giai đoạn 1 (file firestore.rules trong gói GitHub) → Publish.\n2) Triển khai → Phiên bản mới.\n3) Cập nhật GitHub, mở trang tocdo.html trên điện thoại để đo.', ui.ButtonSet.OK);
 }

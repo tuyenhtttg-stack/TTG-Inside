@@ -23,6 +23,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+
+## v2.12.0 · 10/12/2026 – Firestore giai đoạn 1
+- Code.gs PHẦN 20: công tắc FS_BAT / FS_THONG_BAO / FS_NGHI_PHEP (sheet HeThong); lịch nghỉ → `cong/np`; tín hiệu thông báo → `tbv/cb_<ID>` (ghi lô); phiên đăng nhập trả `fs`. Menu *Cài đặt Firestore (giai đoạn 1)*.
+- index.html: đăng nhập Firebase chạy ngầm (1 lần/máy, tự gia hạn), lưu đệm trên máy; thông báo và lịch nghỉ nhận tức thì; bỏ hỏi máy chủ mỗi 60 giây khi Firestore chạy (giữ 10 phút/lần để an toàn); lỗi thì tự quay về cách cũ.
+- `firestore.rules`: quy tắc bảo mật giai đoạn 1 (máy chỉ đọc). `tocdo.html`: trang đo tốc độ Apps Script và Firestore.
+
 ## v2.11.0 · 10/12/2026 – Kết nối Firestore (bước thử)
 - Code.gs: PHẦN 19 (vé Firebase `fb_token`, Firestore REST, menu *Kiểm tra kết nối Firestore*). Cần Script Property `FIREBASE_SA`.
 - `fbtest.html`: trang kiểm tra kết nối trên điện thoại (tạm thời, xóa sau khi chuyển đổi xong).

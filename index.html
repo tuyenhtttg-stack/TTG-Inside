@@ -3110,7 +3110,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.11.0 · 10/12/2026';
+const APP_VERSION='2.12.0 · 10/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -3279,7 +3279,7 @@ const pingSrv=()=>{if(API_URL&&!DEMO&&navigator.onLine!==false)api1('ping',{},nu
 let HIDDEN_AT=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)HIDDEN_AT=Date.now();else if(HIDDEN_AT&&Date.now()-HIDDEN_AT>8*60e3)pingSrv()});
 
 function applySession(res){
-  saveSess({token:res.token||S?.token,user:res.user,apps:res.apps||[],stats:res.stats||null,ai:!!res.ai,tb:res.tb||null,np:res.np||[],npv:res.npv||'',day:VN_DAY(),checked:Date.now()});
+  saveSess({token:res.token||S?.token,user:res.user,apps:res.apps||[],stats:res.stats||null,ai:!!res.ai,tb:res.tb||null,np:res.np||[],npv:res.npv||'',fs:res.fs||null,day:VN_DAY(),checked:Date.now()});
   renderHome();renderStats();updateMode?.();window.ntStart?.();
 }
 function renderHome(){
@@ -3295,6 +3295,7 @@ function renderHome(){
   $('#homeGroups').querySelectorAll('[data-go]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.go)));
   if($('#btHome')){btHome();btLoadList()} // thẻ bản tin sáng (I005)
   if(typeof npRender==='function')npRender();         // thông báo cán bộ điện toán nghỉ phép
+  if(typeof fbStart==='function')fbStart();           // Firestore chạy ngầm (v2.12.0)
   if(typeof gvBtLoad==='function'&&typeof GV!=='undefined')gvBtLoad(); // khối Việc hôm nay ngay dưới Bản tin sáng
 }
 function renderStats(){
@@ -3363,7 +3364,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   loginErr((LOGIN_ERR[r.error]||(()=>r.message||'Máy chủ đang bận, thử lại sau ít phút.'))(r));uid.focus();
 });
 function logout(reason){
-  saveSess(null);window.ntStop?.();if(typeof NPH!=='undefined')NPH.blinked='';if(typeof TTGStore!=='undefined')TTGStore.clear();for(const k in OPENED)delete OPENED[k];Object.assign(BT,{ngay:[],docs:{},latest:null,cur:null,at:0});
+  saveSess(null);window.ntStop?.();if(typeof NPH!=='undefined')NPH.blinked='';if(typeof fbStop==='function')fbStop();if(typeof TTGStore!=='undefined')TTGStore.clear();for(const k in OPENED)delete OPENED[k];Object.assign(BT,{ngay:[],docs:{},latest:null,cur:null,at:0});
   if(typeof TA!=='undefined'){Object.assign(TA,{d:null,batch:[],huy:null,q:'',pbFilter:''});TB.d=null;TB.to='';}
   showLogin({expired:'Phiên đăng nhập đã hết hạn. Nhập lại mã ID.',revoked:'Tài khoản đã bị khóa hoặc thay đổi. Liên hệ cán bộ quản trị.'}[reason]||'');
 }
@@ -5272,13 +5273,13 @@ function ntStart(){
   clearInterval(NT.timer);NT.timer=null;
   const on=ntOn();$('#ntBell').hidden=!on;
   if(!on){NT.items=[];NT.v='';ntRender();ntPushSync();return}
-  ntPoll(true);NT.timer=setInterval(()=>ntPoll(),Math.max(30,S.tb.chuKy||60)*1000);ntPushSync();
+  ntPoll(true);NT.timer=setInterval(()=>{if(typeof ntFsOn==='function'&&ntFsOn()&&Date.now()-(NT.last||0)<10*60e3)return;ntPoll()},Math.max(30,S.tb.chuKy||60)*1000);ntPushSync();
 }
 function ntStop(){clearInterval(NT.timer);NT.timer=null;NT.items=[];NT.v='';$('#ntBell').hidden=true;$('#ntPop').hidden=true;ntPanel(false)}
 async function ntPoll(force){
   if(!ntOn()||NT.busy||(!force&&document.hidden))return;
-  NT.busy=true;const r=await ntApi('tb_poll',{v:force?'':NT.v,npv:S?.npv||''});NT.busy=false;
-  if(r.ok&&r.np&&S){S.np=r.np;S.npv=r.npv;saveSess(S);npRender()} // điện toán vừa cập nhật lịch nghỉ
+  NT.busy=true;NT.last=Date.now();const r=await ntApi('tb_poll',{v:force?'':NT.v,npv:S?.npv||''});NT.busy=false;
+  if(r.ok&&r.np&&S&&!(FB.npd&&S.fs?.np)){S.np=r.np;S.npv=r.npv;saveSess(S);npRender()} // điện toán vừa cập nhật lịch nghỉ
   if(!r.ok||r.same||!S)return;
   NT.v=r.v;NT.items=r.items||[];ntRender();
   const fresh=NT.items.filter(x=>!x.xem&&!NT.seen.has(x.ma));
@@ -5315,7 +5316,7 @@ $('#ntBell').innerHTML=NT_BELL+'<i id="ntBadge" hidden></i>';
 $('#ntBell').onclick=()=>{ntPanel(true);ntPoll(true)};
 $('#ntClose').onclick=$('#ntBack').onclick=()=>ntPanel(false);
 $('#ntAll').onclick=async()=>{const r=await ntApi('tb_read',{all:true});if(r.ok){NT.v=r.v;NT.items=r.items||[];ntRender();toast('Đã đánh dấu đã xem')}};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)ntPoll()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!(typeof ntFsOn==='function'&&ntFsOn()))ntPoll()}); // Firestore tự cập nhật khi quay lại
 document.addEventListener('keydown',e=>{if(e.key==='Escape')ntPanel(false)});
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.ttgGo!==undefined&&S){if(e.data.ttgGo&&ALL.some(t=>t.id===String(e.data.ttgGo).split(':')[0]))go(e.data.ttgGo);ntPoll(true)}});
 
@@ -6665,6 +6666,52 @@ $('#npQuick').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(!NPV.d)ret
 $('#npGc').addEventListener('input',()=>{});
 $('#npSave').onclick=npSave;$('#npCancelEdit').onclick=()=>npNewForm(NPV.who);$('#npReload').onclick=npOpen;
 window.addEventListener('ttg:view',e=>{if(e.detail==='nghi-phep')npOpen();if(e.detail==='home')npRender()});
+
+
+/* =====================================================================
+   v2.12.0 – FIRESTORE GIAI ĐOẠN 1: đăng nhập Firebase chạy ngầm, nhận thông báo và lịch nghỉ tức thì.
+   Máy chỉ ĐỌC Firestore; ghi vẫn qua Apps Script. Lỗi gì cũng tự quay về cách cũ (hỏi máy chủ định kỳ).
+   ===================================================================== */
+const FB_CFG={apiKey:"AIzaSyCUeDcuJCkYUtKmjjvVRl9WqhTVDB12P28",authDomain:"ttg-inside.firebaseapp.com",projectId:"ttg-inside",storageBucket:"ttg-inside.firebasestorage.app",messagingSenderId:"859230451376",appId:"1:859230451376:web:aba0dcc8f85bc0aaf5ed75"};
+const FB_V='10.14.1',FB_URL=n=>`https://www.gstatic.com/firebasejs/${FB_V}/firebase-${n}.js`;
+var FB={st:'off',m:null,app:null,auth:null,db:null,unsub:[],npd:null,tbv:0,ms:{}};
+/** Khởi động Firestore cho phiên hiện tại (chạy ngầm, không chặn giao diện) */
+async function fbStart(){
+  if(DEMO||!S||!S.fs||!S.fs.on||FB.st==='on'||FB.st==='busy')return;
+  FB.st='busy';const t0=performance.now();
+  try{
+    if(!FB.m){const [a,au,fs]=await Promise.all([import(FB_URL('app')),import(FB_URL('auth')),import(FB_URL('firestore'))]);FB.m={...a,...au,...fs}}
+    const m=FB.m;
+    if(!FB.app){FB.app=m.initializeApp(FB_CFG);FB.auth=m.getAuth(FB.app);
+      try{FB.db=m.initializeFirestore(FB.app,{localCache:m.persistentLocalCache()})}catch(e){FB.db=m.getFirestore(FB.app)}} // lưu đệm trên máy: mở lại có dữ liệu ngay
+    await FB.auth.authStateReady();
+    const uid=S.fs.uid;
+    if(!FB.auth.currentUser||FB.auth.currentUser.uid!==uid){ // chỉ xin vé khi máy chưa đăng nhập Firebase; sau đó Firebase tự gia hạn
+      if(FB.auth.currentUser)await m.signOut(FB.auth);
+      const r=await api('fb_token',{token:S.token});if(!r.ok)throw new Error(r.message||r.error);
+      await m.signInWithCustomToken(FB.auth,r.ft);
+    }
+    if(!S||S.fs?.uid!==uid){FB.st='off';return}
+    FB.ms.start=Math.round(performance.now()-t0);FB.st='on';fbListen();
+  }catch(e){FB.st='err';console.warn('Firestore chưa dùng được, giữ cách cũ:',e&&e.message||e)}
+}
+function fbListen(){
+  const m=FB.m,uid=S.fs.uid;FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];
+  if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
+  if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
+}
+async function fbStop(){FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+/** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
+function npTinh(d,uid){
+  const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
+  const t=btToday(),nghi=(d.ds||[]).filter(x=>x.tu<=t&&x.den>=t);
+  const nghiCua=id=>{const z=nghi.filter(y=>y.id===id);return z.some(y=>y.buoi==='Cả ngày')||(z.some(y=>y.buoi==='Sáng')&&z.some(y=>y.buoi==='Chiều'))?'Cả ngày':z.length?z[0].buoi:''};
+  return nghi.map(x=>({ma:x.ma,ten:x.ten,gt:(d.dt.find(y=>y.id===x.id)||{}).gt||'',tu:x.tu,den:x.den,buoi:x.buoi,khac:d.dt.filter(y=>y.id!==x.id).map(y=>({ten:y.ten,dt:y.dt,nghi:nghiCua(y.id)})),dp:d.dp||[]}));
+}
+function npTuFs(){if(!S||!FB.npd||!S.fs?.np)return;const np=npTinh(FB.npd,S.fs.uid);if(JSON.stringify(np)!==JSON.stringify(S.np||[])){S.np=np;saveSess(S)}if(!$('#v-home').hidden)npRender()}
+setInterval(()=>{if(FB.npd)npTuFs()},5*60e3); // qua ngày / qua 12:00 tự tính lại
+/** Thông báo: khi Firestore đang chạy, chỉ hỏi máy chủ khi có tín hiệu (và 10 phút/lần để an toàn) */
+function ntFsOn(){return FB.st==='on'&&!!S?.fs?.tb}
 
 /* Xem thử (không có máy chủ): dữ liệu mẫu, tên giả trừ cán bộ điện toán do chi nhánh cung cấp */
 const NPD={dt:[{id:'90001',ten:'Nguyễn Thanh Tâm',gt:'Nam',dt:''},{id:'90002',ten:'Trần Quốc Vinh',gt:'Nam',dt:''}],dp:[{ten:'Phòng Tổ chức Tổng hợp',dt:''}],ds:null,seq:3};
@@ -9188,7 +9235,7 @@ function tpDemo(action,d){return new Promise(r=>setTimeout(()=>r(action==='thiep
     :action==='thiep_ai'?{ok:true,aiCon:4,goiY:[`Kính chúc ${d.xungHo} một tuổi mới an khang, hạnh phúc và gặt hái nhiều thành công. (lời chúc xem thử)`,`Chúc mừng sinh nhật ${d.xungHo}! Mong ${d.xungHo} luôn vui khỏe, bình an bên gia đình. (lời chúc xem thử)`,`Sinh nhật vui vẻ, vạn sự như ý! (lời chúc xem thử)`]}:{ok:true}),300))}
 
 /* Khởi động phần bổ sung: chuông thông báo; nạp dữ liệu cho màn hình đang mở sẵn (mở lại trang hoặc bấm vào thông báo) */
-if(S){ntStart();const cur=ALL.find(t=>!$('#v-'+t.id).hidden);
+if(S){ntStart();fbStart();const cur=ALL.find(t=>!$('#v-'+t.id).hidden);
   if(cur&&['uy-quyen','so-cong-tac','ql-cong-tac','cp-nhatky','cp-baocao','tinh-lai','diem-atm','thiep','qr-hoc-phi','dat-xe','dieu-phoi-xe','chuyen-xe','tra-cuu-hd','giao-viec','dieu-hanh-gv','nghi-phep'].includes(cur.id))window.dispatchEvent(new CustomEvent('ttg:view',{detail:cur.id}))}
 </script>
 <script>
