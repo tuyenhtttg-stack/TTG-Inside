@@ -3197,7 +3197,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.15.1 · 11/12/2026';
+const APP_VERSION='2.15.2 · 11/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -7088,12 +7088,18 @@ async function kkCamStart(){
   const v=$('#kkVid'),msg=$('#kkCamMsg');kkCamStop();
   const fmts=['code_128','code_39','codabar','itf','ean_13'];
   try{
-    if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('code_128')){
+    let bd=false;try{bd='BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('code_39')}catch(e){}
+    if(bd){ // Android có bộ đọc sẵn của máy (Google Play Services)
       const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},focusMode:'continuous'},audio:false});
       v.srcObject=st;await v.play();const det=new BarcodeDetector({formats:fmts});KK.cam={st,stop:false};
       const tr=st.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
       if(cap.torch){$('#kkTorch').hidden=false;$('#kkTorch').onclick=()=>{KK.cam.torch=!KK.cam.torch;tr.applyConstraints({advanced:[{torch:KK.cam.torch}]}).catch(()=>{})}}
-      const loop=async()=>{if(!KK.cam||KK.cam.stop)return;try{const r=await det.detect(v);if(r.length)kkRead(r[0].rawValue)}catch(e){}setTimeout(loop,90)};loop();
+      KK.cam.bd=true;KK.cam.last=Date.now();$('#kkSnap').hidden=false;
+      const loop=async()=>{if(!KK.cam||KK.cam.stop)return;try{const r=await det.detect(v);if(r.length){KK.cam.last=Date.now();kkRead(r[0].rawValue)}}catch(e){}setTimeout(loop,90)};loop();
+      // Bộ đọc của máy yếu với tem Code 39 mảnh (tùy hãng): 2 giây không đọc được thì zxing-cpp đọc kèm, nhịp chậm cho đỡ nóng máy
+      kkWasm().then(W=>{const cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});let k=0;
+        const help=async()=>{if(!KK.cam||KK.cam.stop)return;let t='';if(Date.now()-KK.cam.last>2000){try{const r=kkVungQuet(v);if(r){const c=KK_WCYCLE[k++%KK_WCYCLE.length];t=await kkWasmDecode(W,v,r,c[0],cv,g,c[1])}}catch(e){}}
+          if(t)kkRead(t);setTimeout(help,150)};help()}).catch(()=>{});
     }else{
       // iPhone/iPad (Safari chưa có BarcodeDetector): zxing-cpp WebAssembly, cắt vùng khung quét ở độ phân giải gốc rồi phóng to
       const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
@@ -7113,7 +7119,7 @@ async function kkCamStart(){
         const loop=()=>{if(!KK.cam||KK.cam.stop)return;let t='';try{const r=kkVungQuet(v);if(r)t=kkZxDecode(Z,rd,v,r,k++,cv,g)}catch(e){}if(t)kkRead(t);setTimeout(loop,40)};loop();
       }
     }
-    msg.textContent=$('#kkSnap').hidden?'Đưa mã vạch vào khung – máy tự nhận':'Giữ máy cách tem 15–20 cm, mã vạch nằm ngang trong khung. Khó đọc: bấm Chụp tem';
+    msg.textContent=KK.cam&&KK.cam.bd?'Đưa mã vạch vào khung – máy tự nhận. Khó đọc: bấm Chụp tem':'Giữ máy cách tem 15–20 cm, mã vạch nằm ngang trong khung. Khó đọc: bấm Chụp tem';
   }catch(e){msg.textContent='Không mở được camera ('+(e.name||e.message)+'). Cấp quyền camera cho ứng dụng hoặc nhập tay bên dưới.'}
 }
 /** Vùng khung quét (CSS) quy đổi sang toạ độ khung hình camera (video dùng object-fit:cover) */
