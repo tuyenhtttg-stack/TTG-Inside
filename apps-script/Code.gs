@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.13.0 · 10/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.14.0 · 10/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -24,6 +24,7 @@
  *   SCT_SHEET_ID, SCT_TMP_ID : (v2.0.0) file sổ công tác và file tạm dựng Bảng chấm công PDF (tự tạo khi chạy Cài đặt Sổ công tác)
  *   DX_SHEET_ID        : (v2.7.0) ID file đặt xe KhongGianSoNoiBo_DatXe (tự tạo khi chạy Cài đặt Đặt xe công tác)
  *   FIREBASE_SA        : (v2.11.0) nội dung file khóa service account Firebase dự án ttg-inside (KHÔNG chia sẻ)
+ *   KK_SHEET_ID        : (v2.14.0) file kiểm kê bì hồ sơ KhongGianSoNoiBo_KiemKe (tự tạo khi chạy Cài đặt Kiểm kê); KK_BB_FOLDER: thư mục biên bản
  *   NK_SHEET_ID        : (v2.10.0) file lưu trữ nhật ký cũ KhongGianSoNoiBo_NhatKy_LuuTru (tự tạo lúc 21 giờ khi NhatKy vượt NK_GIU_DONG)
  *   GV_SHEET_ID, GV_FOLDER_ID, GV_SEQ : (v2.9.0) file giao việc KhongGianSoNoiBo_GiaoViec, thư mục file đính kèm, số thứ tự mã việc (tự tạo khi chạy Cài đặt Giao việc)
  *   UQ_SHEET_ID, UQ_FOLDER_ID : (v1.9.0) file cấu hình + sổ giấy ủy quyền và thư mục lưu PDF (tự tạo khi chạy Cài đặt Giấy ủy quyền)
@@ -92,6 +93,8 @@ function onOpen() {
     .addItem('Cài đặt Firestore (giai đoạn 1)', 'caiDatFirestore')
     .addItem('Đưa sổ công tác lên Firestore (bật FS_SCT)', 'caiDatSctFirestore')
     .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
+    .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
+    .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -366,7 +369,7 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg']);
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc']);
   if (silent === true) return;
   let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
   SpreadsheetApp.getActive().toast('Ứng dụng dùng dữ liệu mới ngay' + (kq ? ' (' + kq + ')' : '') + '.', 'Không Gian Số');
@@ -470,6 +473,13 @@ function route_(body) {
       case 'np_huy':     return apiNpHuy_(body);
       case 'fb_token':   return apiFbToken2_(body);
       case 'sct_fs_sync': return apiSctFsSync_(body);
+      case 'kk_moi':     return apiKkMoi_(body);
+      case 'kk_nap_tu':  return apiKkNapTu_(body);
+      case 'kk_xong':    return apiKkXong_(body);
+      case 'kk_chot':    return apiKkChot_(body);
+      case 'kk_tt':      return apiKkTt_(body);
+      case 'kk_info':    return apiKkInfo_(body);
+      case 'kk_bc':      return apiKkBc_(body);
       default:       return { error: 'bad_request' };
     }
 }
@@ -517,7 +527,7 @@ function apiOpen_(b) {
 function session_(u) {
   const base = userApps_(u);
   return { user: { ten: firstName_(u.hoTen), xungHo: u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị', phongBan: u.pb, maPhongBan: u.maPB || '', loaiPhongBan: u.loaiPB || '', vaiTro: u.vt },
-           apps: npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
+           apps: kkFilterApps_(u, npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base)))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
            tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), fs: fsSession2_(u), expires: endOfDayIso_() };
 }
 
@@ -5959,6 +5969,7 @@ function hamNong(force) {
   run('giao việc', () => gvConfig_(true));
   run('chi phí', () => cpConfig_(true));
   run('nghỉ phép', () => { npDs_(true); fsDayNp_(); });
+  run('kiểm kê', () => { if (PropertiesService.getScriptProperties().getProperty('KK_SHEET_ID')) { CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']); kkConfig_(true); kkPhanCong_(); } });
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6469,6 +6480,7 @@ function fbClaims_(u) {
     const cfg = sctConfig_(), r = sctRole_(u, cfg), ma = pb => (cfg.phong.find(p => p.pb === pb) || {}).ma || '';
     c.sct = { g: !!r.canGhi, p: r.myPb ? ma(r.myPb) : '', s: r.scope.map(ma).filter(Boolean), t: r.tuChoi.map(ma).filter(Boolean), f: !!r.full, c: !!r.ctp };
   } catch (e) { c.sct = { g: false, p: '', s: [], t: [], f: false, c: false }; }
+  try { const k = kkQuyen_(u); c.kk = { q: k.q, x: k.x, a: k.a }; } catch (e) { c.kk = { q: [], x: [], a: false }; }
   c.ch = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(c))).slice(0, 10);
   return c;
 }
@@ -6480,7 +6492,7 @@ function apiFbToken2_(b) {
 /** Phiên đăng nhập: thêm công tắc sổ công tác + thông tin để máy tự ghi sổ */
 function fsSession2_(u) {
   const s = fsSession_(u); if (!s.on) return s;
-  const c = fbClaims_(u); s.ch = c.ch;
+  const c = fbClaims_(u); s.ch = c.ch; s.kk = c.kk;
   let sct = false; try { sct = fsCfg_().sct; } catch (e) {}
   if (sct) Object.assign(s, { sct: true, ten: u.hoTen, pb: u.pb, pbm: c.sct.p, ctp: c.sct.c, cl: { s: c.sct.s, t: c.sct.t, f: c.sct.f } });
   return s;
@@ -6633,4 +6645,427 @@ function dongBoSctNgay() {
   const ui = SpreadsheetApp.getUi(); let n;
   try { n = fsSctSweep_(); } catch (e) { ui.alert('Chưa đồng bộ được', e.message, ui.ButtonSet.OK); return; }
   ui.alert('Đồng bộ sổ công tác', n < 0 ? 'Đang có tiến trình đồng bộ khác, thử lại sau 1 phút.' : 'Đã đối soát, cập nhật ' + n + ' lượt. Sheet và Firestore đã khớp.', ui.ButtonSet.OK);
+}
+
+/* =====================================================================
+   PHẦN 22 – KIỂM KÊ BÌ HỒ SƠ TSBĐ (I022, v2.14.0)
+   - Nạp báo cáo BUS045: máy đọc file, XÓA 2 CỘT CIF NGAY TRÊN MÁY, bỏ dòng DELETED, tách theo Tủ hồ sơ.
+   - File KhongGianSoNoiBo_KiemKe: KK_CauHinh, KK_Tu (6 tủ, thông tin biên bản), KK_PhanCong (tick Được phép),
+     KK_LoaiTSBD (tên loại theo mã CORE), KK_DL_<mã tủ> (dữ liệu từng tủ + trạng thái kiểm kê), HuongDan.
+   - Firestore: kk/hien (đợt đang kiểm kê), kkds/<đợt>_<tủ>_<i> (danh sách bì, gói 800 bì),
+                kkq/<đợt>_<tủ>_<uid>_<n> (lô kết quả quét của từng máy).
+   - Biên bản: dựng Google Sheet theo mẫu, xuất xlsx + pdf (từng tủ / tổng hợp), lưu bản sao vào Drive.
+   ===================================================================== */
+const KK_APP = 'I022';
+const KK_FILE_NAME = 'KhongGianSoNoiBo_KiemKe';
+const KK_SH = { CAUHINH: 'KK_CauHinh', TU: 'KK_Tu', PC: 'KK_PhanCong', LOAI: 'KK_LoaiTSBD', HD: 'HuongDan' };
+const KK_CAUHINH_BAN_DAU = [
+  ['TEN_DOT', 'Kiểm kê bì hồ sơ TSBĐ cuối năm 2026', 'Tên đợt kiểm kê hiện trên ứng dụng'],
+  ['NGAY_KIEM_KE', '31/12/2026', 'Ngày ghi trên tiêu đề biên bản: "BIÊN BẢN KIỂM KÊ BÌ HỒ SƠ TSBĐ NGÀY …"'],
+  ['QD_SO', '......', 'Số Quyết định kiểm kê (ghi vào biên bản)'],
+  ['QD_NGAY', '......', 'Ngày Quyết định kiểm kê'],
+  ['TEN_DON_VI', 'Ngân Hàng TMCP Công Thương\nViệt Nam\nChi Nhánh 762', 'Góc trái tiêu đề biên bản'],
+  ['NOI_TONG_HOP', 'Chi nhánh Tây Tiền Giang và các PGD trực thuộc', 'Nơi kiểm kê ghi trên biên bản tổng hợp'],
+  ['THANH_PHAN_TONG_HOP', '', 'Thành phần ghi trên biên bản tổng hợp, mỗi dòng: Họ tên | Chức vụ (để trống = dòng chấm)'],
+  ['KSNB_TONG_HOP', '', 'Đại diện Phòng KTKSNB khu vực trên biên bản tổng hợp: Họ tên | Chức vụ'],
+  ['PHONG_TU_CN', 'Phòng Bán lẻ, Phòng KHDN, Phòng HTTD', 'Các phòng có cán bộ kiểm kê tủ hồ sơ Chi nhánh'],
+  ['VAI_TRO_KIEM_KE_CN', 'Cán bộ QHKH, Cán bộ HTTD', 'Vai trò được kiểm kê tủ Chi nhánh trong các phòng trên (để trống = mọi vai trò trừ lãnh đạo)'],
+  ['VAI_TRO_THU_QUY', 'Thủ quỹ', 'Vai trò thủ quỹ: ở Chi nhánh được kiểm kê tủ Chi nhánh; ở PGD được kiểm kê tủ PGD'],
+  ['VAI_TRO_LANH_DAO', 'Trưởng phòng, Phó phòng', 'Lãnh đạo phòng/PGD: xem tiến độ, chốt tủ, xuất biên bản tủ của đơn vị mình'],
+  ['VAI_TRO_XEM_TAT_CA', 'Giám đốc, Phó Giám đốc', 'Xem tiến độ và báo cáo tất cả các tủ, xuất biên bản tổng hợp'],
+  ['VAI_TRO_QUAN_TRI', 'Quản trị hệ thống, Điện toán', 'Nạp dữ liệu BUS045, mở/chốt tủ, xuất mọi biên bản']
+];
+// Tủ hồ sơ theo BUS045 → mã tủ, tên hiển thị, đơn vị kiểm kê (theo cột Phòng/Ban trong CanBo)
+const KK_TU_BAN_DAU = [
+  ['762-CN Tay Tien Giang', 'CN', 'Tủ hồ sơ Chi nhánh', 'Chi nhánh (Phòng Bán lẻ, Phòng KHDN, Phòng HTTD, thủ quỹ)', 'Chi nhánh Tây Tiền Giang'],
+  ['762-PGD Cai Be', 'CAIBE', 'PGD Cái Bè', 'PGD Cái Bè', 'PGD Cái Bè'],
+  ['762-PGD Hung Long', 'HUNGLONG', 'PGD Hưng Long', 'PGD Hưng Long', 'PGD Hưng Long'],
+  ['762-PGD Long Dinh', 'LONGDINH', 'PGD Long Định', 'PGD Long Định', 'PGD Long Định'],
+  ['762-PGD An Huu', 'ANHUU', 'PGD An Hữu', 'PGD An Hữu', 'PGD An Hữu'],
+  ['762-PGD Ap Bac', 'APBAC', 'PGD Ấp Bắc', 'PGD Ấp Bắc', 'PGD Ấp Bắc']];
+const KK_TU_HEAD = ['Tủ hồ sơ (theo BUS045)', 'Mã tủ', 'Tên hiển thị', 'Đơn vị kiểm kê', 'Nơi kiểm kê (biên bản)', 'Kho hồ sơ', 'Tiền tố mã vạch', 'Số TSBĐ', 'Số bì', 'Trạng thái',
+  'Người chốt', 'Lúc chốt', 'Thành phần (mỗi dòng: Họ tên | Chức vụ)', 'Đại diện KTKSNB (Họ tên | Chức vụ)', 'Ghi chú biên bản'];
+const KT = { TEN: 0, MA: 1, HIEN: 2, DV: 3, NOI: 4, KHO: 5, PFX: 6, TS: 7, BI: 8, TT: 9, CHOT_BOI: 10, CHOT_LUC: 11, TP: 12, KSNB: 13, GC: 14 };
+const KK_LOAI_BAN_DAU = [['1001', 'QSD dat dinh gia theo bang khung gia'], ['1002', 'QSD dat o dinh gia theo TT'], ['1003', 'QSD dat nong nghiep dinh gia theo gia TT'],
+  ['1004', 'Cac QSD dat khac dinh gia theo gia TT'], ['1006', 'Nha o'], ['1007', 'Nxuong, VP, CTXD khac,TS khac ganliendat'], ['1008', 'TS tren dat ,QSD dat DGia theo khung gia'],
+  ['1009', 'TS tren dat va QSD dat ĐGia theo gia TT'], ['2001', 'Day chuyen, thiet bi dong bo'], ['2002', 'May moc thiet bi don le'], ['3001', 'PTGT duong bo khac'],
+  ['3003', 'PTGT duong thuy'], ['3004', 'O to KHBL/Nguoi TD cuoi cung KHDN'], ['3006', 'O to chuyen dung'], ['4008', 'Trai phieu NHCT'], ['7001', 'So du TG VND (khac) tai NHCT'],
+  ['7003', 'So the TK tai NHCT bang VND'], ['7008', 'So du TGCKH,TGTK iPay,ATM,Efast-VND-NHCT'], ['9001', 'Quyen doi no'], ['9011', 'Tai san khac']];
+// Cột dữ liệu giữ lại (đã bỏ 2 cột CIF trên máy)
+const KK_DL_HEAD = ['STT', 'Cán bộ quan hệ khách hàng', 'Tên người vay', 'Tên chủ sở hữu', 'ID TSBĐ LOS', 'ID TSBĐ CORE', 'Tên TSBĐ', 'Loại TSBĐ chi tiết', 'Mã TSBĐ trong CORE',
+  'Trạng thái TSBĐ', 'Ngày tạo danh mục hồ sơ', 'ID danh mục hồ sơ', 'Số lượng hồ sơ trong danh mục', 'Kho hồ sơ', 'Tủ hồ sơ', 'Ngăn kéo đựng hồ sơ', 'Số mã vạch của bì hồ sơ',
+  'Kiểm kê', 'Người kiểm kê', 'Lúc kiểm kê', 'Cách ghi nhận'];
+const KD = { STT: 0, QHKH: 1, VAY: 2, CSH: 3, LOS: 4, CORE: 5, TEN: 6, LOAI: 7, MA: 8, TT: 9, NGAY: 10, IDDM: 11, SL: 12, KHO: 13, TU: 14, NGAN: 15, MV: 16, KK: 17, KK_AI: 18, KK_LUC: 19, KK_CACH: 20 };
+const KK_DS_GOI = 800;
+
+function kkFile_() {
+  const id = PropertiesService.getScriptProperties().getProperty('KK_SHEET_ID');
+  if (!id) throw new Error('Chưa cài đặt Kiểm kê (menu "Cài đặt / cập nhật Kiểm kê bì hồ sơ").');
+  return SpreadsheetApp.openById(id);
+}
+function kkConfig_(fresh) {
+  const c = CacheService.getScriptCache();
+  if (!fresh) { const hit = c.get('kk_cfg'); if (hit) return JSON.parse(hit); }
+  const f = kkFile_(), kv = {};
+  KK_CAUHINH_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
+  const ch = f.getSheetByName(KK_SH.CAUHINH);
+  if (ch && ch.getLastRow() > 1) ch.getRange(2, 1, ch.getLastRow() - 1, 2).getDisplayValues().forEach(r => { if (String(r[0]).trim()) kv[String(r[0]).trim()] = String(r[1]); });
+  const list = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  const tu = [], ts = f.getSheetByName(KK_SH.TU);
+  if (ts && ts.getLastRow() > 1) ts.getRange(2, 1, ts.getLastRow() - 1, KK_TU_HEAD.length).getDisplayValues().forEach((r, i) => {
+    if (!String(r[KT.TEN]).trim() || !String(r[KT.MA]).trim()) return;
+    tu.push({ row: i + 2, ten: r[KT.TEN].trim(), key: r[KT.MA].trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), hien: r[KT.HIEN] || r[KT.TEN], dv: r[KT.DV], noi: r[KT.NOI] || r[KT.HIEN],
+      kho: r[KT.KHO], pfx: r[KT.PFX], ts: +r[KT.TS] || 0, bi: +r[KT.BI] || 0, tt: r[KT.TT] || '', chotBoi: r[KT.CHOT_BOI], chotLuc: r[KT.CHOT_LUC], tp: r[KT.TP], ksnb: r[KT.KSNB], gc: r[KT.GC] });
+  });
+  const loai = {}, ls = f.getSheetByName(KK_SH.LOAI);
+  if (ls && ls.getLastRow() > 1) ls.getRange(2, 1, ls.getLastRow() - 1, 2).getDisplayValues().forEach(r => { if (String(r[0]).trim()) loai[String(r[0]).trim()] = String(r[1]).trim(); });
+  const cfg = { ten: kv.TEN_DOT, ngay: kv.NGAY_KIEM_KE, qdSo: kv.QD_SO, qdNgay: kv.QD_NGAY, donVi: kv.TEN_DON_VI, noiTH: kv.NOI_TONG_HOP, tpTH: kv.THANH_PHAN_TONG_HOP, ksnbTH: kv.KSNB_TONG_HOP,
+    pbCN: list(kv.PHONG_TU_CN), vtCN: list(kv.VAI_TRO_KIEM_KE_CN), vtQuy: list(kv.VAI_TRO_THU_QUY), vtLD: list(kv.VAI_TRO_LANH_DAO), vtAll: list(kv.VAI_TRO_XEM_TAT_CA), vtQT: list(kv.VAI_TRO_QUAN_TRI), tu, loai };
+  try { c.put('kk_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
+  return cfg;
+}
+/** Quyền kiểm kê của 1 cán bộ: q = tủ được quét, x = tủ được xem/xuất, a = quản trị, all = xem tất cả */
+function kkQuyen_(u) {
+  const out = { q: [], x: [], a: false, all: false };
+  let cfg; try { cfg = kkConfig_(); } catch (e) { return out; }
+  const keys = cfg.tu.map(t => t.key);
+  if (cfg.vtQT.includes(u.vt)) return { q: keys.slice(), x: keys.slice(), a: true, all: true };
+  if (cfg.vtAll.includes(u.vt) || u.pb === 'Ban Giám đốc') { out.x = keys.slice(); out.all = true; }
+  const pc = kkPhanCong_();
+  pc.filter(r => r.id === u.id && r.on).forEach(r => {
+    if (!keys.includes(r.key)) return;
+    if (r.quyen === 'Kiểm kê' && !out.q.includes(r.key)) out.q.push(r.key);
+    if (!out.x.includes(r.key)) out.x.push(r.key);
+  });
+  return out;
+}
+function kkPhanCong_() {
+  const c = CacheService.getScriptCache(), hit = c.get('kk_pc'); if (hit) return JSON.parse(hit);
+  const sh = kkFile_().getSheetByName(KK_SH.PC), out = [];
+  if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues().forEach(r => {
+    const id = String(r[0]).trim(); if (!id) return; out.push({ id, key: String(r[4]).trim(), quyen: String(r[6]).trim(), on: r[7] === true });
+  });
+  try { c.put('kk_pc', JSON.stringify(out), CFG_SEC); } catch (e) {}
+  return out;
+}
+const kkNorm_ = s => taKhongDau(s).replace(/[^a-z0-9]/g, '');
+/** Đơn vị (Phòng/Ban trong CanBo) ứng với 1 tủ */
+function kkDonViTu_(t, cfg) { return t.key === 'CN' ? cfg.pbCN : String(t.dv || t.hien).split(/[,;]/).map(x => x.trim()).filter(Boolean); }
+function kkFilterApps_(u, apps) {
+  if (apps.includes(KK_APP)) return apps;
+  let q; try { q = kkQuyen_(u); } catch (e) { return apps; }
+  if (!q.q.length && !q.x.length) return apps;
+  const on = loadData_().apps.some(a => a.id === KK_APP && a.on);
+  return on ? apps.concat(KK_APP) : apps;
+}
+function kkGuard_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  let cfg; try { cfg = kkConfig_(); } catch (e) { return { error: 'not_configured', message: e.message }; }
+  const q = kkQuyen_(v.user);
+  if (!q.q.length && !q.x.length && !q.a) return { error: 'forbidden', message: 'Anh/chị chưa được phân công kiểm kê.' };
+  return { user: v.user, cfg, q };
+}
+
+/* ---------- Cài đặt ---------- */
+function caiDatKiemKe() {
+  const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), out = [];
+  let f = null; try { f = props.getProperty('KK_SHEET_ID') ? SpreadsheetApp.openById(props.getProperty('KK_SHEET_ID')) : null; } catch (e) { f = null; }
+  const style = (s, w) => { s.setFrozenRows(1); s.getRange(1, 1, 1, s.getLastColumn()).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993').setWrap(true).setVerticalAlignment('middle');
+    (w || []).forEach((x, i) => s.setColumnWidth(i + 1, x)); };
+  if (!f) {
+    f = SpreadsheetApp.create(KK_FILE_NAME); f.setSpreadsheetTimeZone(TZ); props.setProperty('KK_SHEET_ID', f.getId()); out.push('tạo file ' + KK_FILE_NAME);
+    try { const par = DriveApp.getFileById(ss_().getId()).getParents(); if (par.hasNext()) DriveApp.getFileById(f.getId()).moveTo(par.next()); } catch (e) {}
+    const ch = f.getSheets()[0].setName(KK_SH.CAUHINH);
+    ch.getRange(1, 1, 1, 3).setValues([['Tham số', 'Giá trị', 'Ý nghĩa']]); ch.getRange('B:B').setNumberFormat('@');
+    ch.getRange(2, 1, KK_CAUHINH_BAN_DAU.length, 3).setValues(KK_CAUHINH_BAN_DAU); ch.getRange('B:C').setWrap(true); style(ch, [210, 380, 560]);
+    const tu = f.insertSheet(KK_SH.TU); tu.getRange(1, 1, 1, KK_TU_HEAD.length).setValues([KK_TU_HEAD]); tu.getRange('B:B').setNumberFormat('@'); tu.getRange('G:G').setNumberFormat('@');
+    tu.getRange(2, 1, KK_TU_BAN_DAU.length, 5).setValues(KK_TU_BAN_DAU); tu.getRange('M:O').setWrap(true);
+    style(tu, [180, 90, 160, 260, 200, 260, 150, 80, 80, 110, 160, 130, 300, 260, 220]);
+    const pc = f.insertSheet(KK_SH.PC); pc.getRange(1, 1, 1, 8).setValues([['ID cán bộ', 'Họ và tên', 'Phòng/Ban', 'Vai trò', 'Mã tủ', 'Tủ hồ sơ', 'Quyền', 'Được phép']]);
+    pc.getRange('A:A').setNumberFormat('@'); style(pc, [90, 200, 140, 150, 90, 180, 170, 90]);
+    const lo = f.insertSheet(KK_SH.LOAI); lo.getRange(1, 1, 1, 2).setValues([['Mã TSBĐ trong CORE', 'Tên loại (ghi trên biên bản sau "mã - ")']]); lo.getRange('A:A').setNumberFormat('@');
+    lo.getRange(2, 1, KK_LOAI_BAN_DAU.length, 2).setValues(KK_LOAI_BAN_DAU); style(lo, [150, 380]);
+    const hd = f.insertSheet(KK_SH.HD); hd.setColumnWidth(1, 980);
+    const lines = ['HƯỚNG DẪN – KIỂM KÊ BÌ HỒ SƠ TSBĐ (I022) – Không Gian Số Nội Bộ', '',
+      '1. KK_CauHinh: tên đợt, ngày kiểm kê, số/ngày Quyết định, vai trò. Sửa cột Giá trị.',
+      '2. KK_Tu: 6 tủ hồ sơ theo cột "Tủ hồ sơ" của BUS045. Cột Thành phần / KTKSNB / Ghi chú điền sẵn hoặc lãnh đạo nhập trên ứng dụng trước khi xuất biên bản.',
+      '3. Menu "Lập / cập nhật danh sách phân công kiểm kê": liệt kê mọi cán bộ được kiểm kê (theo đơn vị của tủ) và lãnh đạo xem báo cáo. BỎ TICK cột "Được phép" với cán bộ không được phân công. Ban Giám đốc và Quản trị luôn xem được tất cả.',
+      '4. Nạp dữ liệu: Quản trị mở ứng dụng Kiểm kê → Nạp BUS045 (.xls). Máy tự xóa 2 cột CIF, bỏ dòng DELETED, tách theo tủ, lưu vào KK_DL_<mã tủ>.',
+      '5. Kiểm kê: cán bộ được phân công quét mã vạch bằng camera hoặc nhập tay. Trạng thái kiểm kê được ghi vào KK_DL_<mã tủ> (cột Kiểm kê, Người kiểm kê, Lúc kiểm kê) khi chốt tủ / xuất biên bản.',
+      '6. Biên bản: xuất xlsx + pdf từng tủ và tổng hợp; bản sao lưu ở thư mục KhongGianSoNoiBo_KiemKe_BienBan.',
+      'Lưu ý: file chứa tên khách hàng – KHÔNG chia sẻ ra ngoài chi nhánh.'];
+    hd.getRange(1, 1, lines.length, 1).setValues(lines.map(x => [x])).setWrap(true); hd.getRange(1, 1).setFontWeight('bold').setFontSize(13).setFontColor('#005993');
+  } else {
+    const ch = f.getSheetByName(KK_SH.CAUHINH), keys = ch.getDataRange().getValues().map(r => String(r[0]).trim());
+    KK_CAUHINH_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { ch.appendRow(r); out.push('thêm tham số ' + r[0]); } });
+  }
+  const m = dangKyUngDung_(KK_APP, 'Kiểm kê bì hồ sơ', 'Quét mã vạch bì hồ sơ TSBĐ bằng camera, theo dõi tiến độ, xuất biên bản kiểm kê', ['Quản trị hệ thống']);
+  CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']);
+  const n = kkLapPhanCong_();
+  lamMoiBoNhoDem(true);
+  ui.alert('Kiểm kê bì hồ sơ', (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : 'File kiểm kê đã có, giữ nguyên dữ liệu.\n') + (m ? 'Đã đăng ký I022 – Kiểm kê bì hồ sơ.\n' : '') +
+    'Danh sách phân công: ' + n + '.\n\nLink file: ' + f.getUrl() + '\n\nTiếp theo: mở sheet KK_PhanCong, BỎ TICK "Được phép" với cán bộ không được phân công; dán quy tắc Firestore v2.14.0; Triển khai → Phiên bản mới.', ui.ButtonSet.OK);
+}
+/** Lập / cập nhật danh sách phân công: giữ tick cũ, thêm cán bộ mới (tick sẵn) */
+function kkLapPhanCong_() {
+  const f = kkFile_(), sh = f.getSheetByName(KK_SH.PC), cfg = kkConfig_(true), users = Object.values(loadData_(true).users).filter(u => u.tt === TT.ON);
+  const old = {}; if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues().forEach(r => old[String(r[0]).trim() + '|' + r[4] + '|' + r[6]] = r[7] === true);
+  const rows = [], add = (u, t, quyen) => { const k = u.id + '|' + t.key + '|' + quyen; rows.push([u.id, u.hoTen, u.pb, u.vt, t.key, t.hien, quyen, k in old ? old[k] : true]); };
+  const pgdTen = t => kkNorm_(String(t.dv || t.hien));
+  cfg.tu.forEach(t => {
+    users.forEach(u => {
+      const ld = cfg.vtLD.includes(u.vt), quy = cfg.vtQuy.includes(u.vt), pb = kkNorm_(u.pb);
+      if (t.key === 'CN') {
+        const inPb = cfg.pbCN.some(p => kkNorm_(p) === pb), laPgd = /^pgd/.test(pb);
+        if (inPb && !ld && (!cfg.vtCN.length || cfg.vtCN.includes(u.vt))) add(u, t, 'Kiểm kê');
+        else if (quy && !laPgd && pb !== kkNorm_('Ban Giám đốc')) add(u, t, 'Kiểm kê');
+        else if (inPb && ld) add(u, t, 'Xem tiến độ & báo cáo');
+      } else if (pb === pgdTen(t)) add(u, t, ld ? 'Xem tiến độ & báo cáo' : 'Kiểm kê');
+    });
+  });
+  rows.sort((a, b) => a[5].localeCompare(b[5], 'vi') || b[6].localeCompare(a[6], 'vi') || a[1].localeCompare(b[1], 'vi'));
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 8).clearContent().removeCheckboxes();
+  if (rows.length) { sh.getRange(2, 1, rows.length, 8).setValues(rows); sh.getRange(2, 8, rows.length, 1).insertCheckboxes(); sh.getRange(2, 8, rows.length, 1).setValues(rows.map(r => [r[7]])); }
+  CacheService.getScriptCache().remove('kk_pc');
+  return rows.length + ' dòng (' + rows.filter(r => r[6] === 'Kiểm kê').length + ' cán bộ kiểm kê, ' + rows.filter(r => r[6] !== 'Kiểm kê').length + ' lãnh đạo xem báo cáo)';
+}
+function lapPhanCongKiemKe() {
+  const ui = SpreadsheetApp.getUi(); let n;
+  try { n = kkLapPhanCong_(); } catch (e) { ui.alert('Kiểm kê', e.message, ui.ButtonSet.OK); return; }
+  lamMoiBoNhoDem(true);
+  ui.alert('Danh sách phân công kiểm kê', 'Đã cập nhật ' + n + '. Tick cũ được giữ nguyên, cán bộ mới được tick sẵn – bỏ tick với cán bộ không được phân công.', ui.ButtonSet.OK);
+}
+
+/* ---------- Nạp dữ liệu (máy đã xóa CIF, bỏ DELETED, tách tủ) ---------- */
+const kkNowTxt_ = () => Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm');
+function kkDotDoc_() { try { return fsGet_('kk/hien'); } catch (e) { return null; } }
+/** Bước 1: mở đợt mới */
+function apiKkMoi_(b) {
+  const g = kkGuard_(b); if (g.error) return g; if (!g.q.a) return { error: 'forbidden', message: 'Chỉ Quản trị được nạp dữ liệu.' };
+  const tus = (b.tus || []).map(t => ({ ten: String(t.ten || '').trim(), kho: String(t.kho || '').trim(), ts: +t.ts || 0, bi: +t.bi || 0, pfx: String(t.pfx || '').slice(0, 30) })).filter(t => t.ten);
+  if (!tus.length) return { error: 'invalid', message: 'File không có dữ liệu tủ hồ sơ.' };
+  const f = kkFile_(), sh = f.getSheetByName(KK_SH.TU), cfg = kkConfig_(true), them = [];
+  tus.forEach(t => {
+    let x = cfg.tu.find(y => y.ten === t.ten);
+    if (!x) { const key = kkNorm_(t.ten.replace(/^\d+-/, '').replace(/^pgd/i, '')).toUpperCase().slice(0, 12) || 'TU' + (cfg.tu.length + 1);
+      sh.appendRow([t.ten, key, t.ten.replace(/^\d+-/, ''), t.ten.replace(/^\d+-/, ''), t.ten.replace(/^\d+-/, '')]); them.push(t.ten); x = { row: sh.getLastRow() }; }
+    sh.getRange(x.row, KT.KHO + 1, 1, 6).setValues([[t.kho, t.pfx, t.ts, t.bi, 'Chưa nạp', '']]);
+    sh.getRange(x.row, KT.CHOT_LUC + 1).setValue('');
+  });
+  CacheService.getScriptCache().remove('kk_cfg');
+  const dot = 'D' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmm');
+  PropertiesService.getScriptProperties().setProperty('KK_DOT_NAP', JSON.stringify({ dot, nguon: String(b.nguon || '').slice(0, 120), ngayDl: String(b.ngayDl || '').slice(0, 20), luc: kkNowTxt_(), boi: g.user.hoTen }));
+  return { ok: true, dot, them };
+}
+/** Bước 2: nạp 1 tủ (gọi lần lượt) */
+function apiKkNapTu_(b) {
+  const g = kkGuard_(b); if (g.error) return g; if (!g.q.a) return { error: 'forbidden' };
+  const nap = JSON.parse(PropertiesService.getScriptProperties().getProperty('KK_DOT_NAP') || '{}'); if (nap.dot !== b.dot) return { error: 'invalid', message: 'Đợt nạp đã thay đổi, nạp lại từ đầu.' };
+  const cfg = kkConfig_(true), t = cfg.tu.find(x => x.ten === b.tu); if (!t) return { error: 'invalid', message: 'Không có tủ ' + b.tu };
+  const rows = (b.rows || []).map(r => KK_DL_HEAD.slice(0, 17).map((h, i) => r[i] == null ? '' : String(r[i]).slice(0, 300)));
+  if (!rows.length) return { error: 'invalid', message: 'Tủ không có dòng dữ liệu.' };
+  // Sheet dữ liệu của tủ
+  const f = kkFile_(), name = 'KK_DL_' + t.key; let sh = f.getSheetByName(name);
+  if (sh) sh.clear(); else sh = f.insertSheet(name);
+  sh.getRange(1, 1, 1, KK_DL_HEAD.length).setValues([KK_DL_HEAD]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993').setWrap(true);
+  sh.setFrozenRows(1); sh.getRange(2, 1, rows.length, KK_DL_HEAD.length).setNumberFormat('@');
+  sh.getRange(2, 1, rows.length, KK_DL_HEAD.length).setValues(rows.map(r => r.concat(['Chưa kiểm kê', '', '', ''])));
+  // Gói theo bì cho máy: [mã vạch, số TSBĐ, "mã:sl,...", loại chi tiết, chủ sở hữu, người vay, cán bộ QHKH, số lượng hồ sơ]
+  const bi = {}, order = [];
+  rows.forEach(r => { const m = r[KD.MV].trim(); if (!m) return; let x = bi[m]; if (!x) { x = bi[m] = { ts: 0, c: {}, l: r[KD.LOAI], csh: r[KD.CSH], vay: r[KD.VAY], qh: r[KD.QHKH], sl: 0 }; order.push(m); }
+    x.ts++; x.c[r[KD.MA]] = (x.c[r[KD.MA]] || 0) + 1; x.sl += +r[KD.SL] || 0; });
+  const list = order.map(m => { const x = bi[m]; return [m, x.ts, Object.keys(x.c).map(k => k + ':' + x.c[k]).join(','), x.l, x.csh, x.vay, x.qh, x.sl]; });
+  const docs = []; for (let i = 0; i * KK_DS_GOI < list.length; i++) docs.push({ path: 'kkds/' + b.dot + '_' + t.key + '_' + i, data: { dot: b.dot, tu: t.key, i, bi: list.slice(i * KK_DS_GOI, (i + 1) * KK_DS_GOI).map(x => x.join('\u001f')) } });
+  fsCommit_(docs);
+  const ts = f.getSheetByName(KK_SH.TU); ts.getRange(t.row, KT.TS + 1, 1, 3).setValues([[rows.length, order.length, 'Đang kiểm kê']]);
+  return { ok: true, tu: t.key, ts: rows.length, bi: order.length, goi: docs.length };
+}
+/** Bước 3: mở đợt (ghi kk/hien) */
+function apiKkXong_(b) {
+  const g = kkGuard_(b); if (g.error) return g; if (!g.q.a) return { error: 'forbidden' };
+  const nap = JSON.parse(PropertiesService.getScriptProperties().getProperty('KK_DOT_NAP') || '{}'); if (nap.dot !== b.dot) return { error: 'invalid', message: 'Đợt nạp đã thay đổi.' };
+  CacheService.getScriptCache().remove('kk_cfg');
+  const cfg = kkConfig_(true), tus = cfg.tu.filter(t => (b.tus || []).includes(t.key) && t.bi > 0);
+  fsSet_('kk/hien', { dot: b.dot, ten: cfg.ten, ngay: cfg.ngay, nguon: nap.nguon, ngayDl: nap.ngayDl, luc: nap.luc, boi: nap.boi, v: Date.now(), khoa: [],
+    tu: tus.map(t => ({ key: t.key, ten: t.ten, hien: t.hien, kho: t.kho, pfx: t.pfx, ts: t.ts, bi: t.bi, goi: Math.ceil(t.bi / KK_DS_GOI), khoa: false, chotBoi: '', chotLuc: '' })) });
+  log_(g.user.id, g.user.hoTen, 'Nạp dữ liệu kiểm kê', KK_APP, b.dot + ' · ' + nap.nguon + ' · ' + tus.map(t => t.key + ' ' + t.bi + ' bì').join(', '), '');
+  return { ok: true, dot: b.dot };
+}
+
+/* ---------- Kết quả quét (Firestore) → tổng hợp ---------- */
+function kkQuet_(dot, key) {
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + FS_DOC + ':runQuery', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + fbAccess_() }, payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'kkq' }], where: { compositeFilter: { op: 'AND', filters: [
+      { fieldFilter: { field: { fieldPath: 'dot' }, op: 'EQUAL', value: { stringValue: dot } } }, { fieldFilter: { field: { fieldPath: 'tu' }, op: 'EQUAL', value: { stringValue: key } } }] } } } }) });
+  if (r.getResponseCode() >= 300) throw new Error('Firestore runQuery ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  const out = {};
+  JSON.parse(r.getContentText() || '[]').map(x => x.document).filter(Boolean).forEach(d => {
+    const x = fsJs_({ mapValue: { fields: d.fields || {} } }), items = x.items || {};
+    Object.keys(items).forEach(m => { const it = items[m]; if (!out[m] || String(it.t) < String(out[m].t)) out[m] = { t: it.t, s: it.s, k: it.k, ten: x.ten, uid: x.uid }; });
+  });
+  return out;
+}
+/** Ghi trạng thái kiểm kê vào KK_DL_<tủ> và trả dữ liệu tổng hợp của tủ */
+function kkTongHopTu_(t, dot, ghi) {
+  const f = kkFile_(), sh = f.getSheetByName('KK_DL_' + t.key); if (!sh || sh.getLastRow() < 2) return null;
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, KK_DL_HEAD.length).getValues(), quet = kkQuet_(dot, t.key);
+  const dsMa = {}, loai = {}, kho = v[0][KD.KHO];
+  v.forEach(r => { const m = String(r[KD.MV]).trim(), c = String(r[KD.MA]).trim(); dsMa[m] = r;
+    const L = loai[c] = loai[c] || { c, ts: 0, bi: {}, da: {} }; L.ts++; L.bi[m] = 1; if (quet[m]) L.da[m] = 1; });
+  if (ghi) {
+    const st = v.map(r => { const q = quet[String(r[KD.MV]).trim()]; return q ? ['Đã kiểm kê', q.ten || '', String(q.t || '').replace('T', ' ').slice(0, 16), q.k === 'tay' ? 'Nhập tay' : 'Camera'] : ['Chưa kiểm kê', '', '', '']; });
+    sh.getRange(2, KD.KK + 1, st.length, 4).setValues(st);
+  }
+  const chua = [], ngoai = [];
+  const seen = {}; v.forEach(r => { const m = String(r[KD.MV]).trim(); if (!seen[m]) { seen[m] = 1; if (!quet[m]) chua.push(r); } });
+  Object.keys(quet).forEach(m => { if (!dsMa[m]) ngoai.push({ m, ...quet[m] }); });
+  return { t, kho, loai: Object.values(loai).sort((a, b) => a.c.localeCompare(b.c)).map(L => ({ c: L.c, ts: L.ts, bi: Object.keys(L.bi).length, da: Object.keys(L.da).length })), chua, ngoai,
+    soBi: Object.keys(seen).length, daQuet: Object.keys(quet).filter(m => dsMa[m]).length };
+}
+/** API: chốt / mở lại tủ */
+function apiKkChot_(b) {
+  const g = kkGuard_(b); if (g.error) return g;
+  const key = String(b.tu || ''), t = g.cfg.tu.find(x => x.key === key); if (!t) return { error: 'invalid', message: 'Không có tủ này.' };
+  const ld = g.cfg.vtLD.includes(g.user.vt) && g.q.x.includes(key);
+  if (!g.q.a && !ld) return { error: 'forbidden', message: 'Chỉ lãnh đạo đơn vị hoặc Quản trị được chốt tủ.' };
+  if (b.mo && !g.q.a) return { error: 'forbidden', message: 'Chỉ Quản trị được mở lại tủ đã chốt.' };
+  const d = kkDotDoc_(); if (!d || !d.tu) return { error: 'invalid', message: 'Chưa có đợt kiểm kê.' };
+  const khoa = (d.khoa || []).filter(x => x !== key); if (!b.mo) khoa.push(key);
+  const tu = d.tu.map(x => x.key === key ? Object.assign(x, { khoa: !b.mo, chotBoi: b.mo ? '' : g.user.hoTen, chotLuc: b.mo ? '' : kkNowTxt_() }) : x);
+  fsSet_('kk/hien', Object.assign(d, { khoa, tu, v: Date.now() }));
+  let th = null; try { th = kkTongHopTu_(t, d.dot, true); } catch (e) { console.warn('kkTongHopTu_ ' + e.message); }
+  kkFile_().getSheetByName(KK_SH.TU).getRange(t.row, KT.TT + 1, 1, 3).setValues([[b.mo ? 'Đang kiểm kê' : 'Đã chốt', b.mo ? '' : g.user.hoTen, b.mo ? '' : kkNowTxt_()]]);
+  CacheService.getScriptCache().remove('kk_cfg');
+  log_(g.user.id, g.user.hoTen, b.mo ? 'Mở lại tủ kiểm kê' : 'Chốt tủ kiểm kê', KK_APP, d.dot + ' · ' + key + (th ? ' · ' + th.daQuet + '/' + th.soBi + ' bì · ngoài danh sách ' + th.ngoai.length : ''), '');
+  return { ok: true };
+}
+/** API: lưu thông tin biên bản của tủ (lãnh đạo / quản trị) */
+function apiKkTt_(b) {
+  const g = kkGuard_(b); if (g.error) return g;
+  const key = String(b.tu || ''), t = g.cfg.tu.find(x => x.key === key); if (!t) return { error: 'invalid' };
+  if (!g.q.a && !(g.cfg.vtLD.includes(g.user.vt) && g.q.x.includes(key))) return { error: 'forbidden', message: 'Chỉ lãnh đạo đơn vị hoặc Quản trị được sửa thông tin biên bản.' };
+  const s = (x, n) => String(x || '').slice(0, n);
+  kkFile_().getSheetByName(KK_SH.TU).getRange(t.row, KT.TP + 1, 1, 3).setValues([[s(b.tp, 1000), s(b.ksnb, 300), s(b.gc, 500)]]);
+  kkFile_().getSheetByName(KK_SH.TU).getRange(t.row, KT.NOI + 1).setValue(s(b.noi, 120) || t.noi);
+  CacheService.getScriptCache().remove('kk_cfg');
+  return { ok: true };
+}
+/** API: thông tin biên bản đang lưu (để điền form) */
+function apiKkInfo_(b) {
+  const g = kkGuard_(b); if (g.error) return g;
+  return { ok: true, quyen: g.q, laLD: g.cfg.vtLD.includes(g.user.vt), qd: { so: g.cfg.qdSo, ngay: g.cfg.qdNgay, ngayKK: g.cfg.ngay },
+    tu: g.cfg.tu.filter(t => g.q.a || g.q.x.includes(t.key)).map(t => ({ key: t.key, hien: t.hien, noi: t.noi, tp: t.tp, ksnb: t.ksnb, gc: t.gc, tt: t.tt })) };
+}
+
+/* ---------- Biên bản xlsx + pdf ---------- */
+function kkThuMucBB_() {
+  const p = PropertiesService.getScriptProperties(); let id = p.getProperty('KK_BB_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  let parent = null; try { const par = DriveApp.getFileById(kkFile_().getId()).getParents(); if (par.hasNext()) parent = par.next(); } catch (e) {}
+  const fo = (parent || DriveApp.getRootFolder()).createFolder('KhongGianSoNoiBo_KiemKe_BienBan'); p.setProperty('KK_BB_FOLDER', fo.getId()); return fo;
+}
+const kkNguoi_ = (txt, n) => { const l = String(txt || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if (!l.length) return Array.from({ length: n }, (_, i) => (n > 1 ? (i + 1) + '. ' : '- ') + 'Ông\\Bà: ............................  Chức vụ: ....................').join('\n');
+  return l.map((x, i) => { const [a, c] = x.split('|').map(y => y.trim()); return (n > 1 ? (i + 1) + '. ' : '- ') + 'Ông\\Bà: ' + (a || '....................') + '  Chức vụ: ' + (c || '....................'); }).join('\n'); };
+/** Dựng sheet biên bản theo mẫu (ds = danh sách tổng hợp tủ) */
+function kkDungBB_(ss, ds, cfg, o) {
+  const sh = ss.getSheets()[0].setName('BienBanKiemKe'), now = new Date(), F = 'Calibri';
+  sh.getRange('A:G').setFontFamily(F).setFontSize(11);
+  [330, 210, 340, 120, 120, 125, 85].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.getRange('A1').setValue(cfg.donVi).setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('top').setWrap(true);
+  sh.getRange('B1:G1').merge().setValue('Cộng Hòa Xã Hội Chủ Nghĩa Việt Nam\nĐộc lập - Tự do - Hạnh phúc').setFontWeight('bold').setHorizontalAlignment('center').setVerticalAlignment('top').setWrap(true);
+  sh.setRowHeight(1, 62);
+  sh.getRange('A3:G3').merge().setValue('BIÊN BẢN KIỂM KÊ BÌ HỒ SƠ TSBĐ\nNGÀY ' + cfg.ngay).setFontWeight('bold').setFontSize(16).setHorizontalAlignment('center').setVerticalAlignment('top').setWrap(true);
+  sh.setRowHeight(3, 58);
+  sh.getRange('A5:G5').merge().setValue('Hôm nay, vào hồi ' + Utilities.formatDate(now, TZ, 'HH') + 'h ' + Utilities.formatDate(now, TZ, 'mm') + "' ngày " + Utilities.formatDate(now, TZ, 'dd/MM/yyyy') + ' tại ' + o.noi +
+    ' thực hiện kiểm kê bì hồ sơ TSBĐ theo QĐ số ' + (cfg.qdSo || '......') + ' ngày ' + (cfg.qdNgay || '......')).setWrap(true);
+  sh.setRowHeight(5, 36);
+  sh.getRange('A6').setValue('I. Thành phần kiểm kê gồm có:').setFontWeight('bold');
+  sh.getRange('A7').setValue('*Đại diện ' + o.dv + ':');
+  const tp = kkNguoi_(o.tp, 3); sh.getRange('A8:G8').merge().setValue(tp).setWrap(true).setVerticalAlignment('top'); sh.setRowHeight(8, Math.max(58, 20 * tp.split('\n').length));
+  sh.getRange('A9:G9').merge().setValue('*Đại diện Phòng Kiểm tra kiểm soát nội bộ khu vực:\n' + kkNguoi_(o.ksnb, 1)).setWrap(true).setVerticalAlignment('top'); sh.setRowHeight(9, 42);
+  sh.getRange('A10').setValue('II. Kiểm kê bì hồ sơ TSBĐ:').setFontWeight('bold');
+  sh.getRange('A12:G12').setValues([['Kho hồ sơ', 'Tủ hồ sơ', 'Tên loại TSBĐ trong CORE', 'Số lượng ID TSBĐ', 'Số bì trên báo cáo', 'Số bì đã kiểm kê', 'Chênh lệch']])
+    .setFontWeight('bold').setVerticalAlignment('middle').setWrap(true).setBackground('#DDEBF7');
+  let r = 13; const bold = [], merges = [], totals = [];
+  const khos = []; ds.forEach(d => { let k = khos.find(x => x.kho === d.kho); if (!k) khos.push(k = { kho: d.kho, tus: [] }); k.tus.push(d); });
+  const all = [];
+  khos.forEach(k => {
+    const k0 = r;
+    k.tus.forEach(d => {
+      const t0 = r;
+      d.loai.forEach(L => { all.push([r === k0 ? k.kho : '', r === t0 ? d.t.ten : '', L.c + (cfg.loai[L.c] ? ' - ' + cfg.loai[L.c] : ''), L.ts, L.bi, L.da, null]); r++; });
+      if (r === t0) { all.push([r === k0 ? k.kho : '', d.t.ten, '', 0, 0, 0, null]); r++; }
+      merges.push('B' + t0 + ':B' + (r - 1));
+      all.push(['', d.t.ten + ' Total', '', '=SUBTOTAL(9,D' + t0 + ':D' + (r - 1) + ')', '=SUBTOTAL(9,E' + t0 + ':E' + (r - 1) + ')', '=SUBTOTAL(9,F' + t0 + ':F' + (r - 1) + ')', '=SUBTOTAL(9,G' + t0 + ':G' + (r - 1) + ')']);
+      bold.push(r); r++;
+    });
+    merges.push('A' + k0 + ':A' + (r - 1));
+    all.push([k.kho + ' Total', '', '', '=SUBTOTAL(9,D' + k0 + ':D' + (r - 1) + ')', '=SUBTOTAL(9,E' + k0 + ':E' + (r - 1) + ')', '=SUBTOTAL(9,F' + k0 + ':F' + (r - 1) + ')', '=SUBTOTAL(9,G' + k0 + ':G' + (r - 1) + ')']);
+    bold.push(r); totals.push(r); r++;
+  });
+  all.push(['Grand Total', '', '', '=SUBTOTAL(9,D13:D' + (r - 1) + ')', '=SUBTOTAL(9,E13:E' + (r - 1) + ')', '=SUBTOTAL(9,F13:F' + (r - 1) + ')', '=SUBTOTAL(9,G13:G' + (r - 1) + ')']);
+  bold.push(r); r++;
+  // Chênh lệch dòng chi tiết = Số bì trên báo cáo − Số bì đã kiểm kê
+  all.forEach((x, i) => { if (x[6] === null) x[6] = '=E' + (13 + i) + '-F' + (13 + i); });
+  sh.getRange(13, 1, all.length, 7).setValues(all.map(x => x.map(y => y === null ? '' : y)));
+  merges.forEach(a => { const g = sh.getRange(a); if (g.getNumRows() > 1) g.mergeVertically(); });
+  const body = sh.getRange(12, 1, all.length + 1, 7);
+  body.setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID).setVerticalAlignment('middle');
+  sh.getRange(13, 1, all.length, 2).setWrap(true); sh.getRange(13, 4, all.length, 4).setNumberFormat('#,##0');
+  bold.forEach(x => sh.getRange(x, 1, 1, 7).setFontWeight('bold'));
+  totals.concat([r - 1]).forEach(x => sh.getRange(x, 1, 1, 7).setBackground('#F2F2F2'));
+  r += 2;
+  sh.getRange(r, 1, 1, 7).merge().setValue('Ghi chú: ' + (o.gc || '...............................................')).setFontWeight('bold').setWrap(true); r += 2;
+  sh.getRange(r, 1).setValue('Người thực hiện kiểm kê').setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(r, 5, 1, 3).merge().setValue('Lãnh Đạo ' + (o.tongHop ? 'Chi nhánh' : 'CN/PGD')).setFontWeight('bold').setHorizontalAlignment('center');
+  sh.setHiddenGridlines(true);
+  return sh;
+}
+function kkPhuLuc_(ss, ds) {
+  const sh = ss.insertSheet('PhuLuc'), head = ['Tủ hồ sơ', 'Tình trạng', 'Số mã vạch của bì hồ sơ', 'Mã TSBĐ CORE', 'Loại TSBĐ chi tiết', 'Tên chủ sở hữu', 'Cán bộ QHKH', 'Ghi nhận'];
+  const rows = [];
+  ds.forEach(d => {
+    d.chua.forEach(x => rows.push([d.t.ten, 'Chưa kiểm kê (có trên báo cáo)', x[KD.MV], x[KD.MA], x[KD.LOAI], x[KD.CSH], x[KD.QHKH], '']));
+    d.ngoai.forEach(x => rows.push([d.t.ten, x.s === 'khac' ? 'Bì thuộc tủ khác' : 'Ngoài danh sách báo cáo', x.m, '', '', '', '', (x.ten || '') + ' · ' + String(x.t || '').replace('T', ' ').slice(0, 16) + (x.k === 'tay' ? ' · nhập tay' : '')]));
+  });
+  sh.getRange(1, 1).setValue('PHỤ LỤC: BÌ HỒ SƠ CẦN BỘ PHẬN QUỸ KIỂM TRA').setFontWeight('bold').setFontSize(13);
+  sh.getRange(3, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#DDEBF7');
+  if (rows.length) sh.getRange(4, 1, rows.length, head.length).setValues(rows); else sh.getRange(4, 1).setValue('Không có – toàn bộ bì trên báo cáo đã kiểm kê, không có bì ngoài danh sách.');
+  sh.getRange(3, 1, Math.max(rows.length, 1) + 1, head.length).setBorder(true, true, true, true, true, true).setWrap(true).setVerticalAlignment('middle');
+  [180, 200, 190, 110, 170, 220, 180, 220].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.setHiddenGridlines(true);
+  return rows.length;
+}
+function kkXuat_(ssId, sheetGid, fmt) {
+  const base = 'https://docs.google.com/spreadsheets/d/' + ssId + '/export?format=' + fmt;
+  const url = fmt === 'pdf' ? base + '&size=A4&portrait=false&fitw=true&gridlines=false&printtitle=false&sheetnames=false&pagenum=CENTER&fzr=false&top_margin=0.5&bottom_margin=0.5&left_margin=0.4&right_margin=0.4&horizontal_alignment=CENTER' : base;
+  const r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('Xuất ' + fmt + ' lỗi ' + r.getResponseCode());
+  return r.getBlob();
+}
+/** API: xuất biên bản tủ (tu = mã tủ) hoặc tổng hợp (tu = 'ALL'); trả file xlsx + pdf dạng base64 */
+function apiKkBc_(b) {
+  const g = kkGuard_(b); if (g.error) return g;
+  const key = String(b.tu || ''), cfg = kkConfig_(true), d = kkDotDoc_(); if (!d || !d.tu) return { error: 'invalid', message: 'Chưa có đợt kiểm kê.' };
+  const tong = key === 'ALL';
+  if (tong ? !(g.q.a || g.q.all) : !(g.q.a || g.q.x.includes(key) && (g.cfg.vtLD.includes(g.user.vt) || g.q.all)))
+    return { error: 'forbidden', message: tong ? 'Chỉ Ban Giám đốc / Quản trị xuất biên bản tổng hợp.' : 'Chỉ lãnh đạo đơn vị, Ban Giám đốc hoặc Quản trị xuất biên bản.' };
+  const tus = d.tu.map(x => cfg.tu.find(t => t.key === x.key)).filter(Boolean).filter(t => tong || t.key === key);
+  if (!tus.length) return { error: 'invalid', message: 'Không có tủ này trong đợt kiểm kê.' };
+  const ds = tus.map(t => kkTongHopTu_(t, d.dot, true)).filter(Boolean);
+  const t0 = tus[0], o = tong ? { noi: cfg.noiTH, dv: 'Chi nhánh', tp: cfg.tpTH, ksnb: cfg.ksnbTH, gc: '', tongHop: true }
+    : { noi: t0.noi || t0.hien, dv: t0.key === 'CN' ? 'Chi nhánh' : t0.hien, tp: t0.tp, ksnb: t0.ksnb, gc: t0.gc };
+  const ten = (tong ? 'Bien_ban_kiem_ke_TONG_HOP' : 'Bien_ban_kiem_ke_' + t0.key) + '_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmm');
+  const ss = SpreadsheetApp.create(ten); ss.setSpreadsheetLocale('vi_VN'); ss.setSpreadsheetTimeZone(TZ);
+  const fo = kkThuMucBB_(); DriveApp.getFileById(ss.getId()).moveTo(fo);
+  kkDungBB_(ss, ds, cfg, o); const nPL = kkPhuLuc_(ss, ds);
+  SpreadsheetApp.flush();
+  const xlsx = kkXuat_(ss.getId(), null, 'xlsx').setName(ten + '.xlsx'), pdf = kkXuat_(ss.getId(), null, 'pdf').setName(ten + '.pdf');
+  fo.createFile(xlsx); fo.createFile(pdf);
+  DriveApp.getFileById(ss.getId()).setTrashed(true);
+  log_(g.user.id, g.user.hoTen, 'Xuất biên bản kiểm kê', KK_APP, d.dot + ' · ' + (tong ? 'Tổng hợp' : key), '');
+  const tom = ds.map(x => ({ key: x.t.key, soBi: x.soBi, da: x.daQuet, chua: x.chua.length, ngoai: x.ngoai.length }));
+  return { ok: true, tom, phuLuc: nPL, files: [{ name: ten + '.xlsx', mime: MimeType.MICROSOFT_EXCEL, b64: Utilities.base64Encode(xlsx.getBytes()) },
+    { name: ten + '.pdf', mime: 'application/pdf', b64: Utilities.base64Encode(pdf.getBytes()) }] };
 }

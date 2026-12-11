@@ -1,5 +1,5 @@
 rules_version = '2';
-// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.13.0
+// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.14.0
 // Vé Firebase do Apps Script cấp: uid = cb_<ID cán bộ>; token.sct = quyền sổ công tác
 //   g: được ghi sổ · p: mã phòng của mình · s: mã các phòng được xem · t: mã các phòng được từ chối · f: toàn quyền
 service cloud.firestore {
@@ -44,6 +44,29 @@ service cloud.firestore {
              && request.resource.data.pbm == resource.data.pbm
              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['e', 'dirty', 'v']))
         );
+      allow delete: if false;
+    }
+    // Kiểm kê bì hồ sơ (v2.14.0): token.kk = { q: tủ được quét, x: tủ được xem, a: quản trị }
+    function kk() { return request.auth.token.kk; }
+    function coKK() { return canBo() && ('kk' in request.auth.token); }
+    function kkXem(tu) { return kk().a == true || tu in kk().q || tu in kk().x; }
+    function kkDot() { return get(/databases/$(database)/documents/kk/hien).data; }
+    match /kk/{doc} {
+      allow read: if coKK() && (kk().a == true || kk().q.size() > 0 || kk().x.size() > 0);
+    }
+    match /kkds/{id} {
+      allow read: if coKK() && kkXem(resource.data.tu);
+    }
+    match /kkq/{id} {
+      allow read: if coKK() && kkXem(resource.data.tu);
+      // Ghi lô quét: đúng tủ được phân công, đúng máy của mình, đúng đợt đang mở, tủ chưa chốt
+      allow create, update: if coKK()
+        && request.resource.data.tu in kk().q
+        && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.dot + '_' + request.resource.data.tu + '_' + request.auth.uid + '_' + string(request.resource.data.n)
+        && (resource == null || (resource.data.uid == request.auth.uid && resource.data.tu == request.resource.data.tu && resource.data.dot == request.resource.data.dot))
+        && request.resource.data.dot == kkDot().dot
+        && !(request.resource.data.tu in kkDot().khoa);
       allow delete: if false;
     }
     // Mọi đường dẫn khác: chặn

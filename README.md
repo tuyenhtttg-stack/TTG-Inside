@@ -25,6 +25,13 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+
+## v2.14.0 · 10/12/2026 – Kiểm kê bì hồ sơ TSBĐ (I022)
+- Code.gs PHẦN 22: file KhongGianSoNoiBo_KiemKe (KK_CauHinh, KK_Tu, KK_PhanCong, KK_LoaiTSBD, KK_DL_<tủ>); API kk_moi/kk_nap_tu/kk_xong (nạp), kk_chot, kk_tt, kk_info, kk_bc (biên bản xlsx + pdf từng tủ / tổng hợp). Menu *Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)*, *Lập / cập nhật danh sách phân công kiểm kê*. Vé Firebase kèm quyền kk.
+- index.html: màn hình Kiểm kê (nhóm Tài sản bảo đảm): nạp BUS045 (xóa CIF trên máy), tiến độ trực tiếp, quét camera (BarcodeDetector / ZXing), nhập tay có gợi ý, chốt tủ, xuất biên bản.
+- lib/xlsx.full.min.js (SheetJS CE, Apache-2.0), lib/zxing.min.js (ZXing, Apache-2.0).
+- firestore.rules v2.14.0 (kk, kkds, kkq).
+
 ## v2.13.0 · 10/12/2026 – Sổ công tác trên Firestore (đợt 1 phương án B)
 - Code.gs PHẦN 21: sct/<ID>_<tháng>, cong/sct_cfg; vé Firebase kèm quyền sổ công tác; đối soát Firestore → Sheet (sct_fs_sync, quét 10 phút, trước PDF/báo cáo/gửi ca); đường cũ ghi song song; menu *Đưa sổ công tác lên Firestore*, *Đồng bộ sổ công tác ngay*. Công tắc FS_SCT.
 - index.html: Sổ công tác / Quản lý sổ công tác đọc-ghi thẳng Firestore, cập nhật tức thì; lỗi → đường Apps Script.
