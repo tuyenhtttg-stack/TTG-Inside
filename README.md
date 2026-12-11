@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.16.0 · 11/12/2026 – Giao việc, Điều hành giao việc đọc từ Firestore
+- Apps Script lập sẵn ảnh chụp đúng như kết quả API cho từng cán bộ: gvu/cb_<ID> (danh sách gv_load, việc hôm nay gv_homnay, dashboard mặc định gv_dash) và gvd/cb_<ID>_<MÃ> (chi tiết gv_get; trừ việc mật). Máy mở màn hình đọc thẳng Firestore.
+- Ghi (giao, nhận, tiến độ, báo cáo, duyệt, trao đổi, đính kèm…) vẫn qua Apps Script như cũ; ghi xong máy gọi ngầm gv_fs_sync lập lại ảnh chụp của người liên quan (người khác thấy cập nhật tức thì). Trong lúc chờ đồng bộ máy đọc Apps Script.
+- Hâm nóng 10 phút: việc vừa đổi; đầu giờ: mọi danh sách; đầu ngày hoặc khi sửa phân quyền: toàn bộ. Sheet ẩn GV_FsHash (file giao việc) ghi dấu để chỉ ghi bản đổi.
+- Công tắc HeThong FS_GIAO_VIEC; menu "Đưa giao việc lên Firestore (bật FS_GIAO_VIEC)". firestore.rules v2.16.0 (gvu, gvd). tocdo.html đo thêm Giao việc.
+
 ## v2.15.2 · 11/12/2026 – Quét mã vạch Android dự phòng
 - Android: chỉ dùng bộ đọc của máy (BarcodeDetector) khi máy báo đọc được Code 39; máy không có → dùng zxing-cpp như iPhone.
 - Máy có bộ đọc nhưng 2 giây không đọc được tem → zxing-cpp đọc kèm (nhịp 150 ms). Nút "Chụp tem" có trên mọi máy.

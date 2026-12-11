@@ -3197,7 +3197,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.15.2 · 11/12/2026';
+const APP_VERSION='2.16.0 · 11/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -6792,9 +6792,10 @@ async function fbStart(){
 function fbListen(){
   const m=FB.m,uid=S.fs.uid;FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];
   if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
+  if(S.fs.gv&&typeof gvFsListen==='function')FB.unsub.push(gvFsListen());
   if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
 }
-async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(typeof gvFsReset==='function')gvFsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
 /** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
 function npTinh(d,uid){
   const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
@@ -7343,6 +7344,63 @@ async function sctPdfLocal(d){
   return{ok:true,name,pdf:b64,local:true};
 }
 
+
+/* =====================================================================
+   v2.16.0 – GIAO VIỆC ĐỌC TỪ FIRESTORE
+   Danh sách, việc hôm nay, dashboard mặc định: gvu/cb_<ID>; chi tiết: gvd/cb_<ID>_<MÃ>
+   (Apps Script lập sẵn đúng như kết quả API). Ghi vẫn qua Apps Script; ghi xong máy gọi ngầm
+   gv_fs_sync, trong lúc chờ đồng bộ (tối đa ~60 giây) màn hình đọc thẳng Apps Script như cũ.
+   ===================================================================== */
+const GVF={on:false,u:null,at:0,cho:0,wait:[]};
+const GV_GHI=['gv_giao','gv_dexuat','gv_act','gv_upload','gv_ai_tomtat'];
+const gvFsOn=()=>!DEMO&&FB.st==='on'&&!!(S&&S.fs&&S.fs.gv);
+const gvNowStr=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).slice(0,16);
+function gvFsListen(){
+  const m=FB.m;GVF.on=true;
+  return m.onSnapshot(m.doc(FB.db,'gvu',S.fs.uid),s=>{
+    const d=s.exists()?s.data():null;try{GVF.u=d&&d.j?JSON.parse(d.j):null}catch(e){GVF.u=null}GVF.at=Date.now();
+    GVF.wait.splice(0).forEach(f=>f());if(s.metadata.fromCache&&GVF.u)return;gvFsDoi();
+  },e=>{console.warn('gvu',e.code);GVF.on=false;GVF.u=null;GVF.wait.splice(0).forEach(f=>f())});
+}
+function gvFsReset(){GVF.on=false;GVF.u=null;GVF.at=0;GVF.cho=0}
+/** Ảnh chụp đổi (người khác vừa giao/duyệt…) → vẽ lại màn hình đang mở */
+function gvFsDoi(){
+  if(Date.now()<GVF.cho)return;
+  if(!$('#v-giao-viec').hidden&&GV.scr==='ds'&&$('#gvSheet').hidden)gvLoad(true);
+  if(!$('#v-home').hidden&&typeof gvBtLoad==='function')gvBtLoad(true);
+}
+async function gvFsSnap(){
+  if(!GVF.on)return null;if(GVF.at)return GVF.u;
+  await Promise.race([new Promise(r=>GVF.wait.push(r)),sleep(2500)]);return GVF.u;
+}
+/** Sau khi ghi: đồng bộ ngầm, máy chủ bận thì thử lại */
+async function gvFsSau(mas){
+  GVF.cho=Date.now()+60000;
+  for(let i=0;i<4;i++){const r=await api('gv_fs_sync',{token:S?.token,mas},null,60000).catch(()=>null);if(r&&r.ok&&r.r&&!r.r.busy)break;await sleep(10000)}
+  GVF.cho=0;
+}
+async function gvApiFs(a,d,ms){
+  const sv=()=>api(a,{token:S?.token,...d},null,ms);
+  if(GV_GHI.includes(a)){const r=await sv();if(r&&r.ok)gvFsSau([...new Set([d.ma,d.cha].concat(r.ma||[],r.x?[r.x.ma]:[]).filter(Boolean))]);return r}
+  if(Date.now()<GVF.cho)return sv();
+  try{
+    if(a==='gv_load'||a==='gv_homnay'||a==='gv_dash'){
+      const u=await gvFsSnap();
+      if(a==='gv_load'&&u&&u.load){
+        if(store.get('gv.site')!==VN_DAY()){store.set('gv.site',VN_DAY());api('gv_load',{token:S?.token,site:d.site})} // địa chỉ trang cho liên kết trong email
+        return Object.assign({},u.load,{now:gvNowStr(),fs:true});}
+      if(a==='gv_homnay'&&u&&u.hn)return u.hn;
+      if(a==='gv_dash'&&u&&u.dash&&!d.pham&&!d.khoi&&!d.dv&&d.tu===u.dash._q.tu&&d.den===u.dash._q.den)return Object.assign({},u.dash,{now:gvNowStr()});
+    }
+    if(a==='gv_get'&&/^GV-\d+$/.test(d.ma||'')&&GVF.on){
+      const m=FB.m,ref=m.doc(FB.db,'gvd',S.fs.uid+'_'+d.ma);
+      const s=await Promise.race([m.getDoc(ref),sleep(5000).then(()=>null)]);
+      if(s&&s.exists()){const x=JSON.parse(s.data().j);x.now=gvNowStr();return x}
+    }
+  }catch(e){console.warn('Giao việc Firestore → Apps Script:',e&&e.message||e)}
+  return sv();
+}
+
 /* Xem thử (không có máy chủ): dữ liệu mẫu, tên giả trừ cán bộ điện toán do chi nhánh cung cấp */
 const NPD={dt:[{id:'90001',ten:'Nguyễn Thanh Tâm',gt:'Nam',dt:''},{id:'90002',ten:'Trần Quốc Vinh',gt:'Nam',dt:''}],dp:[{ten:'Phòng Tổ chức Tổng hợp',dt:''}],ds:null,seq:3};
 function npDemo(action,b){
@@ -7421,7 +7479,7 @@ setInterval(()=>{if(Object.keys(TTGOutbox.subs).length)TTGOutbox.kick()},15e3);
    Máy chủ: gv_load, gv_get, gv_giao, gv_dexuat, gv_act, gv_upload, gv_file, gv_homnay, gv_dash, gv_bc, gv_ai_tach, gv_ai_tomtat, gv_ai_hoi
    ===================================================================== */
 const GV={d:null,tab:'lam',loc:'',q:'',scr:'ds',depth:0,back:[],ct:null,form:null,tach:null,timer:null,busy:false,dirty:false,open:null};
-const gvApi=(a,d={},ms)=>DEMO&&window.gvDemo?window.gvDemo(a,d):api(a,{token:S?.token,...d},null,ms);
+const gvApi=(a,d={},ms)=>DEMO&&window.gvDemo?window.gvDemo(a,d):typeof gvFsOn==='function'&&gvFsOn()?gvApiFs(a,d,ms):api(a,{token:S?.token,...d},null,ms);
 const GV_ST={DX:'Chờ duyệt đề xuất',MOI:'Mới giao',LAM:'Đang thực hiện',CHO:'Chờ duyệt kết quả',XONG:'Hoàn thành',DUNG:'Tạm dừng',HUY:'Đã hủy',TRA:'Trả lại',TC:'Từ chối đề xuất'};
 const GV_MO=[GV_ST.DX,GV_ST.MOI,GV_ST.LAM,GV_ST.CHO,GV_ST.DUNG,GV_ST.TRA];
 const GV_STC={'Chờ duyệt đề xuất':'dx','Mới giao':'moi','Đang thực hiện':'lam','Chờ duyệt kết quả':'cho','Hoàn thành':'xong','Tạm dừng':'huy','Đã hủy':'huy','Trả lại':'tra','Từ chối đề xuất':'huy'};

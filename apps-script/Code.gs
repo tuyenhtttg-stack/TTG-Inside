@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.15.1 · 11/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.16.0 · 11/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -93,6 +93,7 @@ function onOpen() {
     .addItem('Cài đặt Firestore (giai đoạn 1)', 'caiDatFirestore')
     .addItem('Đưa sổ công tác lên Firestore (bật FS_SCT)', 'caiDatSctFirestore')
     .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
+    .addItem('Đưa giao việc lên Firestore (bật FS_GIAO_VIEC)', 'caiDatGvFirestore')
     .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
     .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
     .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
@@ -484,6 +485,7 @@ function route_(body) {
       case 'kk_info':    return apiKkInfo_(body);
       case 'kk_bc':      return apiKkBc_(body);
       case 'dem':        return apiDem_(body);
+      case 'gv_fs_sync': return apiGvFsSync_(body);
       default:       return { error: 'bad_request' };
     }
 }
@@ -5086,7 +5088,7 @@ function gvKiemTra_(cfg) {
 }
 
 /* ---------- Cấu hình, vai trò ---------- */
-function gvFile_() { const id = PropertiesService.getScriptProperties().getProperty('GV_SHEET_ID'); if (!id) throw new Error('gv_not_setup'); return SpreadsheetApp.openById(id); }
+function gvFile_() { if (GV_FILE_MEMO) return GV_FILE_MEMO; const id = PropertiesService.getScriptProperties().getProperty('GV_SHEET_ID'); if (!id) throw new Error('gv_not_setup'); return SpreadsheetApp.openById(id); }
 function gvConfig_(fresh) {
   const cache = CacheService.getScriptCache();
   if (!fresh) { const hit = cache.get('gv_cfg'); if (hit) return JSON.parse(hit); }
@@ -5136,6 +5138,7 @@ function gvDonVi_(u, cap, cfg) {
 function gvPgdCua_(pb, cfg) { return cfg.pc.filter(p => p.donVi.includes(pb) && !cfg.vtGD.includes((loadData_().users[p.id] || {}).vt)).map(p => p.id); }
 /** Danh sách cán bộ đang hoạt động kèm cấp */
 function gvNguoi_(cfg) {
+  if (GV_NGUOI_MEMO) return GV_NGUOI_MEMO;
   return Object.values(loadData_().users).filter(u => u.tt === TT.ON && u.hoTen).map(u => ({ id: u.id, ten: u.hoTen, vt: u.vt, pb: u.pb, cap: gvCap_(u, cfg), u }));
 }
 function gvCanAssign_(a, t, cfg) {
@@ -5192,6 +5195,7 @@ const gvEsc_ = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': 
 function gvSheet_(f, name) { return (f || gvFile_()).getSheetByName(name || GV_SH.VIEC); }
 function gvJson_(s, d) { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }
 function gvRows_(sh) {
+  if (GV_ROWS_MEMO && sh.getName() === GV_SH.VIEC) return GV_ROWS_MEMO;
   const n = sh.getLastRow() - 1; if (n < 1) return [];
   const ids = s => String(s || '').split(',').map(x => x.trim()).filter(x => /^9\d{4}$/.test(x)), t = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm') : String(v == null ? '' : v).trim();
   return sh.getRange(2, 1, n, GV_NCOL).getValues().map((r, i) => ({ row: i + 2, ma: t(r[GC.MA]), cha: t(r[GC.CHA]), luc: t(r[GC.LUC]), giaoId: t(r[GC.GIAO_ID]), giao: t(r[GC.GIAO]), giaoPb: t(r[GC.GIAO_PB]),
@@ -5223,6 +5227,7 @@ function gvLog_(f, ma, actor, loai, nd) {
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, GV_TD_HEAD.length).setValues(rows);
 }
 function gvTraoDoi_(f, ma) {
+  if (GV_TD_MEMO) return (GV_TD_MEMO[ma] || []).slice();
   const sh = gvSheet_(f, GV_SH.TD), n = sh.getLastRow() - 1; if (n < 1) return [];
   return sh.getRange(2, 1, n, GV_TD_HEAD.length).getValues().filter(r => String(r[0]).trim() === ma)
     .map(r => ({ luc: String(r[1]), id: String(r[2]), ten: String(r[3]), loai: String(r[4]), nd: String(r[5]) }));
@@ -5254,7 +5259,7 @@ function gvCan_(x, me, cfg, all) {
 }
 function gvItem_(x, me, now, users, rows) {
   const vt = []; if (x.giaoId === me.id) vt.push('giao'); if (x.ctId === me.id && x.loai !== 'Tổng hợp') vt.push('lam'); if (x.ph.includes(me.id)) vt.push('ph'); if (x.td.includes(me.id)) vt.push('td');
-  const con = rows ? rows.filter(c => c.cha === x.ma && ![GV_ST.HUY, GV_ST.TC].includes(c.tt)) : [];
+  const con = rows ? (rows._con ? (rows._con[x.ma] || []) : rows.filter(c => c.cha === x.ma)).filter(c => ![GV_ST.HUY, GV_ST.TC].includes(c.tt)) : [];
   const nm = id => (users[id] && users[id].hoTen) || id;
   return { ma: x.ma, cha: x.cha, ten: x.ten, ut: x.ut, han: x.han, tt: x.tt, pct: x.loai === 'Tổng hợp' || con.length ? gvPctCon_(x, con) : x.pct, giao: x.giao, giaoId: x.giaoId, giaoPb: x.giaoPb,
     ct: x.ct, ctId: x.ctId, ctPb: x.ctPb, ph: x.ph.map(nm), td: x.td.map(nm), vt, qua: gvQua_(x, now), mat: x.mat, nguon: x.nguon, loai: x.loai, dn: x.dn ? x.dn.loai : '',
@@ -5622,6 +5627,7 @@ function apiGvFile_(b) {
 
 /* ---------- Việc định kỳ ---------- */
 function gvMauRows_(f) {
+  if (GV_MAU_MEMO) return GV_MAU_MEMO;
   const sh = gvSheet_(f, GV_SH.DK), n = sh.getLastRow() - 1; if (n < 1) return [];
   return sh.getRange(2, 1, n, GV_DK_HEAD.length).getValues().map((r, i) => ({ row: i + 2, ma: String(r[0]).trim(), ten: String(r[1]), nd: String(r[2]), giaoId: String(r[3]).trim(),
     ct: String(r[4]).split(',').map(s => s.trim()).filter(Boolean), ph: String(r[5]).split(',').map(s => s.trim()).filter(Boolean), ut: String(r[6]) || 'Thường', lap: String(r[7]).trim(),
@@ -5976,6 +5982,7 @@ function hamNong(force) {
   run('kiểm kê', () => { const pp = PropertiesService.getScriptProperties(); if (pp.getProperty('KK_SHEET_ID')) { CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']); kkConfig_(true);
     const h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(kkPhanCong_()))); if (pp.getProperty('KK_PC_H') !== h) { pp.setProperty('KK_PC_H', h); fsSsDirty_(); } } });
   run('đăng nhập nhanh', () => fsSsSync_());
+  run('giao việc', () => gvFsAuto_());
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6418,7 +6425,7 @@ function fsCfg_() {
   const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
   try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
   const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
-  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0' };
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0', gv: on && kv.FS_GIAO_VIEC === '1' };
   try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
@@ -6500,6 +6507,7 @@ function apiFbToken2_(b) {
 /** Phiên đăng nhập: thêm công tắc sổ công tác + thông tin để máy tự ghi sổ */
 function fsSession2_(u) {
   const s = fsSession_(u); if (!s.on) return s;
+  try { s.gv = fsCfg_().gv && userApps_(u).includes(GV_APP); } catch (e) { s.gv = false; }
   const c = fbClaims_(u); s.ch = c.ch; s.kk = c.kk;
   let sct = false; try { sct = fsCfg_().sct; } catch (e) {}
   if (sct) Object.assign(s, { sct: true, ten: u.hoTen, pb: u.pb, pbm: c.sct.p, ctp: c.sct.c, cl: { s: c.sct.s, t: c.sct.t, f: c.sct.f } });
@@ -7128,7 +7136,7 @@ function xoaDuLieuKiemKeThu() {
    - Công tắc FS_DANG_NHAP (sheet HeThong): 0 = cán bộ nhập mã ID mỗi ngày như trước.
    ===================================================================== */
 const FS_DN_ROW = ['FS_DANG_NHAP', '1', 'Đăng nhập nhanh: máy đã đăng nhập (chưa bấm Đăng xuất) tự vào trang chủ mỗi ngày (1); 0 = cán bộ nhập mã ID mỗi ngày như trước.'];
-function fsSsDirty_() { try { CacheService.getScriptCache().put('ss_dirty', '1', CFG_SEC); } catch (e) {} }
+function fsSsDirty_() { try { CacheService.getScriptCache().putAll({ ss_dirty: '1', gv_dirty: '1' }, CFG_SEC); } catch (e) {} }
 /** Lập phiên trong ngày cho mọi cán bộ (đầu ngày hoặc khi phân quyền đổi) */
 function fsSsSync_(force) {
   const c = fsCfg_(); if (!c.on || !c.dn) return 0;
@@ -7148,3 +7156,139 @@ function fsSsSync_(force) {
 }
 /** API: đếm lượt truy cập khi máy vào bằng đăng nhập nhanh */
 function apiDem_(b) { const v = checkToken_(b.token); if (v.error) return v; return { ok: true, stats: countVisit_() }; }
+
+/* =====================================================================
+   PHẦN 24 – GIAO VIỆC ĐỌC TỪ FIRESTORE (v2.16.0)
+   Ghi (giao, nhận, báo cáo, duyệt…) vẫn qua Apps Script như cũ (đủ quy tắc, email, khóa).
+   Đọc: Apps Script lập sẵn "ảnh chụp" đúng như kết quả API cho từng cán bộ:
+     gvu/cb_<ID>        = {j: JSON {load (gv_load), hn (gv_homnay), dash (gv_dash mặc định, lãnh đạo)}}
+     gvd/cb_<ID>_<MÃ>   = {j: JSON gv_get} cho mọi việc trong danh sách của cán bộ (trừ việc mật)
+   Máy mở màn hình đọc thẳng Firestore (~0,1 giây). Sau mỗi lần ghi, máy gọi ngầm gv_fs_sync
+   để lập lại ảnh chụp của những người liên quan; hâm nóng 10 phút quét thêm, đầu giờ làm mới
+   danh sách, đầu ngày làm mới toàn bộ.
+   ===================================================================== */
+const FS_GV_ROW = ['FS_GIAO_VIEC', '0', 'Giao việc đọc từ Firestore (1) hoặc qua Apps Script như trước (0). Chạy menu "Đưa giao việc lên Firestore" để bật lần đầu.'];
+const GV_FSH = 'GV_FsHash';
+var GV_ROWS_MEMO = null, GV_FILE_MEMO = null, GV_TD_MEMO = null, GV_NGUOI_MEMO = null, GV_MAU_MEMO = null;
+
+function gvFsHash_(o) {
+  const s = JSON.stringify(o, (k, v) => (k === 'now' ? undefined : v));
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8)).slice(0, 16);
+}
+function gvFsHashSheet_(f) {
+  let sh = f.getSheetByName(GV_FSH);
+  if (!sh) { sh = f.insertSheet(GV_FSH); sh.getRange(1, 1, 1, 2).setValues([['Khóa Firestore (hệ thống tự ghi, không sửa)', 'Hash']]); try { sh.hideSheet(); } catch (e) {} }
+  return sh;
+}
+function gvFsHashRead_(sh) { const n = sh.getLastRow() - 1, m = {}; if (n > 0) sh.getRange(2, 1, n, 2).getValues().forEach(r => { if (r[0]) m[String(r[0])] = String(r[1]); }); return m; }
+function gvFsHashWrite_(sh, m) {
+  const ks = Object.keys(m).sort(), old = sh.getLastRow() - 1;
+  if (old > 0) sh.getRange(2, 1, old, 2).clearContent();
+  if (ks.length) sh.getRange(2, 1, ks.length, 2).setValues(ks.map(k => [k, m[k]]));
+}
+/** Nạp dữ liệu giao việc 1 lần cho cả lượt đồng bộ (các hàm cũ đọc lại từ bộ nhớ thay vì mở Sheet nhiều lần) */
+function gvFsCtxOn_() {
+  const f = gvFile_(); GV_FILE_MEMO = f;
+  const rows = gvRows_(gvSheet_(f)), con = {}; rows.forEach(r => { if (r.cha) (con[r.cha] = con[r.cha] || []).push(r); }); rows._con = con; GV_ROWS_MEMO = rows;
+  const td = {}, sh = gvSheet_(f, GV_SH.TD), n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 1, n, GV_TD_HEAD.length).getValues().forEach(r => { const ma = String(r[0]).trim(); if (ma) (td[ma] = td[ma] || []).push({ luc: String(r[1]), id: String(r[2]), ten: String(r[3]), loai: String(r[4]), nd: String(r[5]) }); });
+  GV_TD_MEMO = td; GV_MAU_MEMO = gvMauRows_(f);
+  const cfg = gvConfig_(); GV_NGUOI_MEMO = gvNguoi_(cfg);
+  return { f, rows, cfg };
+}
+function gvFsCtxOff_() { GV_ROWS_MEMO = GV_FILE_MEMO = GV_TD_MEMO = GV_NGUOI_MEMO = GV_MAU_MEMO = null; }
+/** Cán bộ dùng Giao việc (I019) */
+function gvFsNguoiDung_() { return Object.values(loadData_().users).filter(u => u.tt === TT.ON && u.hoTen && userApps_(u).includes(GV_APP)); }
+function gvFsDashQ_() { const t = gvNow_().slice(0, 10); return { pham: '', tu: t.slice(0, 8) + '01', den: t }; }
+/** Ảnh chụp danh sách (+ việc hôm nay, dashboard) của 1 cán bộ */
+function gvFsSnapUser_(u) {
+  const tok = makeToken_(u.id), load = apiGvLoad_({ token: tok }); if (!load.ok) return null;
+  const hn = apiGvHomNay_({ token: tok });
+  let dash = null; if (userApps_(u).includes(GV_APP_DH) && load.me.cap !== 'cb') { const q = gvFsDashQ_(); const d = apiGvDash_(Object.assign({ token: tok }, q)); if (d.ok) dash = Object.assign(d, { _q: q }); }
+  return { load, hn: hn.ok ? hn : null, dash };
+}
+/**
+ * Đồng bộ giao việc lên Firestore.
+ * kieu: 'full' = mọi danh sách + mọi chi tiết; 'list' = mọi danh sách + chi tiết việc vừa đổi; 'inc' = việc vừa đổi (và người liên quan)
+ * mas: mã việc máy vừa thao tác (trao đổi, đính kèm không đổi cột "Cập nhật")
+ */
+function gvFsSync_(kieu, mas) {
+  const fc = fsCfg_(); if (!fc.on || !fc.gv) return { skip: true };
+  const lock = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!lock.tryLock(25000)) { CacheService.getScriptCache().put('gv_fs_dirty', '1', CFG_SEC); return { busy: true }; }
+  const t0 = Date.now(), p = PropertiesService.getScriptProperties();
+  try {
+    const { f, rows } = gvFsCtxOn_(), hs = gvFsHashSheet_(f), H = gvFsHashRead_(hs), H2 = Object.assign({}, H);
+    const luc0 = p.getProperty('GV_FS_LUC') || '', nowS = gvNow_(), users = gvFsNguoiDung_();
+    // việc đã đổi = cột Cập nhật ≥ lần trước (cùng phút vẫn tính lại) + mã máy báo + việc cha/con của chúng
+    const doi = new Set((mas || []).filter(Boolean));
+    if (kieu !== 'full') rows.forEach(x => { if (!luc0 || (x.cn || '') >= luc0.slice(0, 16)) doi.add(x.ma); });
+    Array.from(doi).forEach(ma => { const x = rows.find(r => r.ma === ma); if (!x) return; if (x.cha) doi.add(x.cha); (rows._con[ma] || []).forEach(c => doi.add(c.ma)); });
+    // người cần lập lại danh sách
+    let ai = users;
+    if (kieu === 'inc') {
+      const ids = new Set();
+      Object.keys(H).forEach(k => { const m = k.match(/^gvd\/cb_(\d+)_(.+)$/); if (m && doi.has(m[2])) ids.add(m[1]); }); // người đang thấy việc
+      const cfg = gvConfig_();
+      rows.filter(x => doi.has(x.ma)).forEach(x => users.forEach(u => { if (!ids.has(u.id) && gvSees_(x, gvActor_(u, cfg))) ids.add(u.id); }));
+      ai = users.filter(u => ids.has(u.id));
+    }
+    const docs = [], seen = {}, idsAi = new Set(ai.map(u => u.id));
+    ai.forEach(u => {
+      const s = gvFsSnapUser_(u); if (!s) return;
+      const key = 'gvu/cb_' + u.id, h = gvFsHash_(s), js = JSON.stringify(s);
+      if (js.length < 900000) { seen[key] = 1; if (H[key] !== h) { docs.push({ path: key, data: { j: js, v: Date.now() } }); H2[key] = h; } } // quá lớn → máy đọc Apps Script
+      const g = { user: u, cfg: gvConfig_(), me: null }; g.me = gvActor_(u, g.cfg);
+      s.load.items.forEach(it => {
+        const dk = 'gvd/cb_' + u.id + '_' + it.ma; seen[dk] = 1;
+        if (it.mat) { if (H[dk]) { docs.push({ path: dk, del: true }); delete H2[dk]; } return; } // việc mật: chi tiết luôn lấy từ Apps Script
+        if (kieu !== 'full' && !doi.has(it.ma) && H[dk]) return;
+        const d = gvChiTiet_(g, it.ma, f, rows); if (!d.ok) return;
+        const hd = gvFsHash_(d); if (H[dk] !== hd) { docs.push({ path: dk, data: { j: JSON.stringify(d), v: Date.now() } }); H2[dk] = hd; }
+      });
+    });
+    // bản ghi không còn trong danh sách của những người vừa lập lại (hoặc người không còn dùng) → xóa
+    const conDung = new Set(users.map(u => u.id));
+    Object.keys(H).forEach(k => { const m = k.match(/^gv[ud]\/cb_(\d+)/); if (!m || seen[k]) return;
+      if (idsAi.has(m[1]) || !conDung.has(m[1])) { docs.push({ path: k, del: true }); delete H2[k]; } });
+    gvFsWrite_(docs);
+    gvFsHashWrite_(hs, H2);
+    p.setProperty('GV_FS_LUC', nowS);
+    if (kieu !== 'inc') p.setProperty('GV_FS_GIO', nowS.slice(0, 13));
+    if (kieu === 'full') p.setProperty('GV_FS_NGAY', nowS.slice(0, 10));
+    return { ok: true, kieu, nguoi: ai.length, ghi: docs.filter(d => !d.del).length, xoa: docs.filter(d => d.del).length, ms: Date.now() - t0 };
+  } finally { gvFsCtxOff_(); lock.releaseLock(); }
+}
+function gvFsWrite_(docs) {
+  const up = docs.filter(d => !d.del), del = docs.filter(d => d.del);
+  if (up.length) fsCommit_(up);
+  for (let i = 0; i < del.length; i += 450) fsCommitRaw_({ writes: del.slice(i, i + 450).map(d => ({ delete: FS_DOC + '/' + d.path })) });
+}
+/** Hâm nóng: đầu ngày toàn bộ, đầu giờ danh sách, còn lại chỉ việc vừa đổi */
+function gvFsAuto_() {
+  const fc = fsCfg_(); if (!fc.on || !fc.gv) return 'tắt';
+  const p = PropertiesService.getScriptProperties(), now = gvNow_(), c = CacheService.getScriptCache();
+  let kieu = 'inc';
+  if (p.getProperty('GV_FS_NGAY') !== now.slice(0, 10) || c.get('gv_dirty')) kieu = 'full';
+  else if (p.getProperty('GV_FS_GIO') !== now.slice(0, 13)) kieu = 'list';
+  c.remove('gv_fs_dirty'); if (kieu === 'full') c.remove('gv_dirty');
+  const r = gvFsSync_(kieu); return r.ok ? kieu + ': ' + r.nguoi + ' người, ghi ' + r.ghi + ', xóa ' + r.xoa + ' (' + r.ms + ' ms)' : JSON.stringify(r);
+}
+/** Máy vừa ghi xong 1 việc → lập lại ảnh chụp cho người liên quan */
+function apiGvFsSync_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  const mas = (Array.isArray(b.mas) ? b.mas : [b.ma]).map(s => String(s || '')).filter(s => /^GV-\d+$/.test(s)).slice(0, 20);
+  try { const r = gvFsSync_('inc', mas); return { ok: true, r }; } catch (e) { return { error: 'fs', message: e.message }; }
+}
+/** Menu: đưa giao việc lên Firestore và bật FS_GIAO_VIEC */
+function caiDatGvFirestore() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Đưa giao việc lên Firestore', 'Lập sẵn danh sách, chi tiết việc (trừ việc mật), việc hôm nay và dashboard của từng cán bộ trên Firestore rồi bật FS_GIAO_VIEC = 1.\nCó thể chạy lại bất cứ lúc nào để làm mới. Tiếp tục?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  try { fbAccess_(); gvConfig_(); } catch (e) { ui.alert('Chưa sẵn sàng', e.message, ui.ButtonSet.OK); return; }
+  const sh = ss_().getSheetByName(HT_SH), v = sh.getDataRange().getValues(), i = v.findIndex(r => String(r[0]).trim() === 'FS_GIAO_VIEC');
+  if (i >= 0) sh.getRange(i + 1, 2).setValue('1'); else sh.appendRow([FS_GV_ROW[0], '1', FS_GV_ROW[2]]);
+  CacheService.getScriptCache().remove('fs_cfg');
+  const r = gvFsSync_('full');
+  ui.alert('Giao việc đã lên Firestore', r.ok ? 'Đã lập cho ' + r.nguoi + ' cán bộ: ghi ' + r.ghi + ' bản ghi, xóa ' + r.xoa + ' (' + Math.round(r.ms / 1000) + ' giây) và bật FS_GIAO_VIEC = 1.\n\n' +
+    'Hệ thống tự cập nhật sau mỗi thao tác và mỗi 10 phút. Muốn quay về cách cũ: đặt FS_GIAO_VIEC = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
+}

@@ -1,5 +1,5 @@
 rules_version = '2';
-// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.15.0
+// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.16.0
 // Vé Firebase do Apps Script cấp: uid = cb_<ID cán bộ>; token.sct = quyền sổ công tác
 //   g: được ghi sổ · p: mã phòng của mình · s: mã các phòng được xem · t: mã các phòng được từ chối · f: toàn quyền
 service cloud.firestore {
@@ -16,6 +16,13 @@ service cloud.firestore {
     // Dữ liệu chung: lịch nghỉ điện toán, cấu hình sổ công tác… (chỉ Apps Script ghi)
     match /cong/{doc} {
       allow read: if canBo();
+    }
+    // Giao việc (v2.16.0): ảnh chụp danh sách + chi tiết do Apps Script lập sẵn, chỉ chính chủ đọc; máy không ghi
+    match /gvu/{uid} {
+      allow get: if canBo() && request.auth.uid == uid;
+    }
+    match /gvd/{id} {
+      allow get: if canBo() && id.matches(request.auth.uid + '_GV-[0-9]+');
     }
     // Phiên đăng nhập nhanh trong ngày (v2.15.0): chỉ chính chủ đọc
     match /ss/{uid} {
