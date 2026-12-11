@@ -26,6 +26,10 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.15.1 · 11/12/2026 – Sửa quét mã vạch trên iPhone · sửa số tổng biên bản kiểm kê
+- Tem bì hồ sơ là mã Code 39 (không phải Code 128). iPhone/iPad (Safari chưa có BarcodeDetector) chuyển sang zxing-cpp WebAssembly (lib/zxing-wasm): cắt dải khung quét ở độ phân giải gốc 1920×1080, phóng 2.000–2.800 px, luân phiên 2 cách nhị phân hoá; phóng camera 2× nếu máy hỗ trợ (iPhone Pro không lấy nét gần). Nút "Chụp tem": chụp bằng camera gốc rồi đọc ảnh. Android giữ nguyên.
+- Biên bản kiểm kê: dòng Total / Grand Total ghi số tính sẵn (trước dùng SUBTOTAL(9,…) – Google Sheet tiếng Việt dùng dấu ; nên báo #ERROR!/#N/A).
+
 ## v2.15.0 · 11/12/2026 – Đăng nhập nhanh · PDF sổ công tác lập trên máy
 - Đăng nhập nhanh: Apps Script lập sẵn phiên trong ngày ss/cb_<ID> trên Firestore (đầu ngày, hoặc khi sửa CanBo/VaiTro/UngDung/PhongBan/phân công kiểm kê). Máy đã đăng nhập Firebase mở app là vào thẳng trang chủ, không chờ Apps Script. Cán bộ bị khóa: phiên bị xóa ngay ở lần hâm nóng kế tiếp.
 - Công tắc HeThong FS_DANG_NHAP (1 = bật, 0 = quay lại nhập ID mỗi ngày như cũ). Lượt truy cập vẫn đếm (gọi nền 'dem').

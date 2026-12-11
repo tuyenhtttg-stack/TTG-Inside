@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.15.0 · 11/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.15.1 · 11/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -6997,26 +6997,26 @@ function kkDungBB_(ss, ds, cfg, o) {
     .setFontWeight('bold').setVerticalAlignment('middle').setWrap(true).setBackground('#DDEBF7');
   let r = 13; const bold = [], merges = [], totals = [];
   const khos = []; ds.forEach(d => { let k = khos.find(x => x.kho === d.kho); if (!k) khos.push(k = { kho: d.kho, tus: [] }); k.tus.push(d); });
-  const all = [];
+  // Số tổng tính sẵn (không dùng công thức: file tạm theo ngôn ngữ Việt Nam dùng dấu ; nên SUBTOTAL(9,…) báo #ERROR!)
+  const all = [], cong = (a, b) => a.map((x, i) => x + b[i]), G = [0, 0, 0, 0];
   khos.forEach(k => {
-    const k0 = r;
+    const k0 = r; let K = [0, 0, 0, 0];
     k.tus.forEach(d => {
-      const t0 = r;
-      d.loai.forEach(L => { all.push([r === k0 ? k.kho : '', r === t0 ? d.t.ten : '', L.c + (cfg.loai[L.c] ? ' - ' + cfg.loai[L.c] : ''), L.ts, L.bi, L.da, null]); r++; });
-      if (r === t0) { all.push([r === k0 ? k.kho : '', d.t.ten, '', 0, 0, 0, null]); r++; }
+      const t0 = r; let T = [0, 0, 0, 0];
+      d.loai.forEach(L => { const v = [+L.ts || 0, +L.bi || 0, +L.da || 0, (+L.bi || 0) - (+L.da || 0)]; T = cong(T, v);
+        all.push([r === k0 ? k.kho : '', r === t0 ? d.t.ten : '', L.c + (cfg.loai[L.c] ? ' - ' + cfg.loai[L.c] : '')].concat(v)); r++; });
+      if (r === t0) { all.push([r === k0 ? k.kho : '', d.t.ten, '', 0, 0, 0, 0]); r++; }
       merges.push('B' + t0 + ':B' + (r - 1));
-      all.push(['', d.t.ten + ' Total', '', '=SUBTOTAL(9,D' + t0 + ':D' + (r - 1) + ')', '=SUBTOTAL(9,E' + t0 + ':E' + (r - 1) + ')', '=SUBTOTAL(9,F' + t0 + ':F' + (r - 1) + ')', '=SUBTOTAL(9,G' + t0 + ':G' + (r - 1) + ')']);
+      all.push(['', d.t.ten + ' Total', ''].concat(T)); K = cong(K, T);
       bold.push(r); r++;
     });
     merges.push('A' + k0 + ':A' + (r - 1));
-    all.push([k.kho + ' Total', '', '', '=SUBTOTAL(9,D' + k0 + ':D' + (r - 1) + ')', '=SUBTOTAL(9,E' + k0 + ':E' + (r - 1) + ')', '=SUBTOTAL(9,F' + k0 + ':F' + (r - 1) + ')', '=SUBTOTAL(9,G' + k0 + ':G' + (r - 1) + ')']);
+    all.push([k.kho + ' Total', '', ''].concat(K)); K.forEach((x, i) => G[i] += x);
     bold.push(r); totals.push(r); r++;
   });
-  all.push(['Grand Total', '', '', '=SUBTOTAL(9,D13:D' + (r - 1) + ')', '=SUBTOTAL(9,E13:E' + (r - 1) + ')', '=SUBTOTAL(9,F13:F' + (r - 1) + ')', '=SUBTOTAL(9,G13:G' + (r - 1) + ')']);
+  all.push(['Grand Total', '', ''].concat(G));
   bold.push(r); r++;
-  // Chênh lệch dòng chi tiết = Số bì trên báo cáo − Số bì đã kiểm kê
-  all.forEach((x, i) => { if (x[6] === null) x[6] = '=E' + (13 + i) + '-F' + (13 + i); });
-  sh.getRange(13, 1, all.length, 7).setValues(all.map(x => x.map(y => y === null ? '' : y)));
+  sh.getRange(13, 1, all.length, 7).setValues(all);
   merges.forEach(a => { const g = sh.getRange(a); if (g.getNumRows() > 1) g.mergeVertically(); });
   const body = sh.getRange(12, 1, all.length + 1, 7);
   body.setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID).setVerticalAlignment('middle');

@@ -1202,6 +1202,7 @@ footer .shell{display:flex;flex-direction:column;align-items:center;gap:6px;padd
 .kk-cam .g::after{content:"";position:absolute;left:6%;right:6%;top:50%;height:2px;background:#D71249;animation:kkLine 1.6s ease-in-out infinite}
 @keyframes kkLine{0%,100%{transform:translateY(-30px)}50%{transform:translateY(30px)}}
 .kk-cam.ok .g{border-color:#2DBE6C}.kk-cam.dup .g{border-color:#D71249}.kk-cam.ngoai .g{border-color:#F5A623}
+.kk-snap{position:absolute;right:10px;top:10px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.92);color:#005993;font-weight:700;font-size:13px;cursor:pointer}.kk-snap input{display:none}
 .kk-cam .m{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;color:#DDEFFA}
 .kk-res{padding:10px 12px;display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}
 .kk-r{border-radius:12px;padding:9px 11px;font-size:13px;line-height:1.35;background:rgba(255,255,255,.08)}
@@ -3077,7 +3078,7 @@ boot();
 <div class="kk-scan" id="kkScan" hidden role="dialog" aria-label="Quét mã vạch bì hồ sơ">
  <div class="kk-sh"><button id="kkClose" aria-label="Đóng">✕</button><div class="t"><b id="kkSTu">Tủ hồ sơ</b><small id="kkSNet">Đang mở camera…</small></div><button id="kkTorch" hidden aria-label="Đèn">Đèn</button></div>
  <div class="kk-cnt"><strong id="kkSN">0</strong><span id="kkSOf">/ 0 bì</span></div>
- <div class="kk-cam" id="kkCam"><video id="kkVid" playsinline muted></video><div class="g"></div><div class="m" id="kkCamMsg">Đưa mã vạch vào khung</div></div>
+ <div class="kk-cam" id="kkCam"><video id="kkVid" playsinline muted></video><div class="g"></div><div class="m" id="kkCamMsg">Đưa mã vạch vào khung</div><label class="kk-snap" id="kkSnap" hidden>Chụp tem<input type="file" accept="image/*" capture="environment" id="kkSnapIn"></label></div>
  <div class="kk-res" id="kkRes"></div>
  <div class="kk-man">
   <button class="p" id="kkPfx" title="Đổi tiền tố">76201-</button>
@@ -3196,7 +3197,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.15.0 · 11/12/2026';
+const APP_VERSION='2.15.1 · 11/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -7081,6 +7082,7 @@ async function kkScanOpen(t){
 }
 function kkScanCount(){const t=KK.scan&&KK.scan.t;if(!t)return;const s=kkSo(t);$('#kkSN').textContent=kkFmt(s.da);$('#kkSOf').textContent='/ '+kkFmt(t.bi)+' bì · còn '+kkFmt(s.chua);
   $('#kkSNet').textContent=(navigator.onLine===false?'Mất mạng – vẫn quét bình thường, máy tự gửi khi có mạng':'Đã kết nối')+(Object.keys(KK.pend).length?' · chờ gửi '+Object.keys(KK.pend).length:'')}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='kkSnapIn'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';kkCamStop();kkSnapFile(f)}});
 function kkScanClose(){kkCamStop();kkFlush();$('#kkScan').hidden=true;document.body.style.overflow='';KK.scan=null;kkRender()}
 async function kkCamStart(){
   const v=$('#kkVid'),msg=$('#kkCamMsg');kkCamStop();
@@ -7093,14 +7095,74 @@ async function kkCamStart(){
       if(cap.torch){$('#kkTorch').hidden=false;$('#kkTorch').onclick=()=>{KK.cam.torch=!KK.cam.torch;tr.applyConstraints({advanced:[{torch:KK.cam.torch}]}).catch(()=>{})}}
       const loop=async()=>{if(!KK.cam||KK.cam.stop)return;try{const r=await det.detect(v);if(r.length)kkRead(r[0].rawValue)}catch(e){}setTimeout(loop,90)};loop();
     }else{
-      const Z=await kkLib('lib/zxing.min.js','ZXing'),h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF,Z.BarcodeFormat.CODABAR,Z.BarcodeFormat.EAN_13]);h.set(Z.DecodeHintType.TRY_HARDER,true);
-      const rd=new Z.BrowserMultiFormatReader(h,120);KK.cam={rd,stop:false};
-      await rd.decodeFromConstraints({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},v,(res)=>{if(res)kkRead(res.getText())});
+      // iPhone/iPad (Safari chưa có BarcodeDetector): zxing-cpp WebAssembly, cắt vùng khung quét ở độ phân giải gốc rồi phóng to
+      const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+      v.setAttribute('playsinline','');v.muted=true;v.srcObject=st;await v.play();
+      const tr=st.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{},adv=[];
+      if(cap.focusMode&&cap.focusMode.includes('continuous'))adv.push({focusMode:'continuous'});
+      if(cap.zoom&&cap.zoom.max>=1.5)adv.push({zoom:Math.min(2,cap.zoom.max)}); // iPhone Pro không lấy nét gần: phóng 2× để đứng xa 15–20 cm
+      if(adv.length)tr.applyConstraints({advanced:adv}).catch(()=>{});
+      if(cap.torch){$('#kkTorch').hidden=false;$('#kkTorch').onclick=()=>{KK.cam.torch=!KK.cam.torch;tr.applyConstraints({advanced:[{torch:KK.cam.torch}]}).catch(()=>{})}}
+      KK.cam={st,stop:false};$('#kkSnap').hidden=false;
+      const W=await kkWasm().catch(()=>null),cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});let k=0;
+      if(W){
+        const loop=async()=>{if(!KK.cam||KK.cam.stop)return;let t='';try{const r=kkVungQuet(v);if(r){const c=KK_WCYCLE[k++%KK_WCYCLE.length];t=await kkWasmDecode(W,v,r,c[0],cv,g,c[1])}}catch(e){}if(t)kkRead(t);setTimeout(loop,30)};loop();
+      }else{ // dự phòng: ZXing JavaScript
+        const Z=await kkLib('lib/zxing.min.js','ZXing'),h=new Map();h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_93]);h.set(Z.DecodeHintType.TRY_HARDER,true);
+        const rd=new Z.MultiFormatReader();rd.setHints(h);
+        const loop=()=>{if(!KK.cam||KK.cam.stop)return;let t='';try{const r=kkVungQuet(v);if(r)t=kkZxDecode(Z,rd,v,r,k++,cv,g)}catch(e){}if(t)kkRead(t);setTimeout(loop,40)};loop();
+      }
     }
-    msg.textContent='Đưa mã vạch vào khung – máy tự nhận';
+    msg.textContent=$('#kkSnap').hidden?'Đưa mã vạch vào khung – máy tự nhận':'Giữ máy cách tem 15–20 cm, mã vạch nằm ngang trong khung. Khó đọc: bấm Chụp tem';
   }catch(e){msg.textContent='Không mở được camera ('+(e.name||e.message)+'). Cấp quyền camera cho ứng dụng hoặc nhập tay bên dưới.'}
 }
-function kkCamStop(){const c=KK.cam;if(!c)return;c.stop=true;try{c.rd&&c.rd.reset()}catch(e){}try{c.st&&c.st.getTracks().forEach(x=>x.stop())}catch(e){}KK.cam=null;$('#kkTorch').hidden=true}
+/** Vùng khung quét (CSS) quy đổi sang toạ độ khung hình camera (video dùng object-fit:cover) */
+function kkVungQuet(v){
+  const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return null;
+  const el=$('#kkCam').getBoundingClientRect(),gd=$('#kkCam .g').getBoundingClientRect();
+  const sc=Math.max(el.width/vw,el.height/vh),ox=(vw*sc-el.width)/2,oy=(vh*sc-el.height)/2;
+  const gh=gd.height*1.8,gy=gd.top-el.top+gd.height/2-gh/2;
+  let sx=0,sy=(gy+oy)/sc,sw=vw,sh=gh/sc; // bề ngang lấy cả khung hình camera (kể cả phần bị che ngoài màn hình)sx=Math.max(0,sx);sy=Math.max(0,sy);sw=Math.min(vw-sx,sw);sh=Math.min(vh-sy,sh);
+  return sw>20&&sh>10?{sx,sy,sw,sh}:null;
+}
+/** Bộ giải mã zxing-cpp (WebAssembly, lib/zxing-wasm) – đọc Code 39 mảnh tốt hơn ZXing JavaScript */
+let KK_WASM=null;
+function kkWasm(){return KK_WASM||(KK_WASM=kkLib('lib/zxing-wasm/reader.js','ZXingWASM').then(async W=>{
+  await W.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('lib/zxing-wasm/'+p,location.href).href:pre+p},fireImmediately:true});return W}).catch(e=>{KK_WASM=null;throw e}))}
+const KK_WOPT={formats:['Code39','Code128','Code93'],tryHarder:true,maxNumberOfSymbols:1},KK_WOPT_FT={...KK_WOPT,binarizer:'FixedThreshold'};
+/* Luân phiên mỗi khung: kích thước phóng × cách nhị phân hoá (tem in nhiệt, mờ, xước đọc tốt hơn với ngưỡng cố định) */
+const KK_WCYCLE=[[2000,0],[2000,1],[2400,1],[2800,0],[1600,1],[2400,0],[0,1],[2800,1]];
+/** Giải mã 1 vùng ảnh ở kích thước đích tgt px (0 = giữ nguyên) – mã Code 39 dày cần phóng ~2.000–2.800 px mới đọc chắc */
+async function kkWasmDecode(W,src,r,tgt,cv,g,ft){
+  const f=tgt?Math.min(3.5,Math.max(.25,tgt/r.sw)):1;cv.width=Math.round(r.sw*f);cv.height=Math.round(r.sh*f);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(src,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+  const res=await W.readBarcodes(g.getImageData(0,0,cv.width,cv.height),ft?KK_WOPT_FT:KK_WOPT);return res.length&&res[0].isValid?res[0].text:'';
+}
+/** Chụp ảnh tem bằng camera gốc của máy (lấy nét gần tốt) rồi đọc mã – dùng khi quét trực tiếp khó */
+async function kkSnapFile(file){
+  const msg=$('#kkCamMsg');msg.textContent='Đang đọc ảnh…';
+  try{
+    const W=await kkWasm(),url=URL.createObjectURL(file),im=new Image();im.src=url;await im.decode();URL.revokeObjectURL(url);
+    const w=im.naturalWidth,h=im.naturalHeight,cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});let t='';
+    // 1) cả ảnh (≤ 3.000 px, tự xoay nếu chụp ngang); 2) cắt dải ngang chồng nhau, phóng bề ngang ~2.400–2.800 px (iPhone giới hạn canvas ~16 MP)
+    const tries=[],T0=Math.round(w*Math.min(1,3000/Math.max(w,h)));tries.push({sx:0,sy:0,sw:w,sh:h,T:T0,ft:0},{sx:0,sy:0,sw:w,sh:h,T:T0,ft:1});
+    for(const T of [2400,2900,3400])for(const ft of [1,0])for(let i=0;i<7;i++)tries.push({sx:0,sy:h*i/8,sw:w,sh:h/4,T,ft});
+    for(const r of tries){t=await kkWasmDecode(W,im,r,r.T,cv,g,r.ft);if(t)break}
+    const c=kkClean(t);
+    if(c&&KK_RE.test(c)){KK.acc[c]=Date.now();kkGhi(c,'cam');msg.textContent='Đã đọc: '+c}
+    else{msg.textContent='Không đọc được mã trong ảnh – chụp gần hơn, tem nằm ngang, đủ sáng; hoặc nhập tay';toast('Không đọc được mã trong ảnh')}
+  }catch(e){msg.textContent='Không đọc được ảnh ('+(e.message||e)+')'}
+  if(KK.scan&&!KK.cam)kkCamStart();
+}
+/** Giải mã 1 khung: luân phiên phóng to ~1.800 px / ~1.300 px / gốc và 2 cách nhị phân hoá – mã Code 39 mảnh cần phóng to mới đọc được */
+function kkZxDecode(Z,rd,src,r,k,cv,g){
+  const tgt=[1800,1300,0][k%3],f=tgt?Math.min(3,Math.max(.6,tgt/r.sw)):1;
+  cv.width=Math.round(r.sw*f);cv.height=Math.round(r.sh*f);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  g.drawImage(src,r.sx,r.sy,r.sw,r.sh,0,0,cv.width,cv.height);
+  const ls=new Z.HTMLCanvasElementLuminanceSource(cv),bin=(k>>1)%2?new Z.GlobalHistogramBinarizer(ls):new Z.HybridBinarizer(ls);
+  try{return rd.decodeWithState(new Z.BinaryBitmap(bin)).getText()}catch(e){return ''}finally{try{rd.reset()}catch(e){}}
+}
+function kkCamStop(){const c=KK.cam;$('#kkSnap').hidden=true;if(!c)return;c.stop=true;try{c.rd&&c.rd.reset()}catch(e){}try{c.st&&c.st.getTracks().forEach(x=>x.stop())}catch(e){}KK.cam=null;$('#kkTorch').hidden=true}
 const kkClean=s=>String(s||'').replace(/[\s\u0000-\u001f]+/g,'').toUpperCase();
 const KK_RE=/^\d{5}-\d{7}-\d{4,6}$/;
 /** Camera đọc được 1 mã: chấp nhận khi đọc trùng 2 lần liên tiếp (chống đọc sai) */
