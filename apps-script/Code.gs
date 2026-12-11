@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.14.0 · 10/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.15.0 · 11/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -95,6 +95,7 @@ function onOpen() {
     .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
     .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
     .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
+    .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -145,6 +146,7 @@ function onEdit(e) {
     if (name === NP_SH.DT || name === NP_SH.NP) { npXoaDem_(); return; }
     if (name === HT_SH) { CacheService.getScriptCache().removeAll(['ht_cfg', 'fs_cfg']); return; }
     if (![SH.CANBO, SH.VAITRO, SH.UNGDUNG, SH.PHONGBAN].includes(name)) return;
+    fsSsDirty_(); // phiên đăng nhập nhanh lập lại ở lượt hâm nóng kế tiếp
     CacheService.getScriptCache().remove(CACHE_KEY);
     if (e.range.getRow() < 2) return;
 
@@ -370,6 +372,7 @@ function kiemTraDuLieu() {
 
 function lamMoiBoNhoDem(silent) {
   CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc']);
+  fsSsDirty_();
   if (silent === true) return;
   let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
   SpreadsheetApp.getActive().toast('Ứng dụng dùng dữ liệu mới ngay' + (kq ? ' (' + kq + ')' : '') + '.', 'Không Gian Số');
@@ -480,6 +483,7 @@ function route_(body) {
       case 'kk_tt':      return apiKkTt_(body);
       case 'kk_info':    return apiKkInfo_(body);
       case 'kk_bc':      return apiKkBc_(body);
+      case 'dem':        return apiDem_(body);
       default:       return { error: 'bad_request' };
     }
 }
@@ -524,10 +528,10 @@ function apiOpen_(b) {
   return { ok: true };
 }
 
-function session_(u) {
+function session_(u, noCount) {
   const base = userApps_(u);
   return { user: { ten: firstName_(u.hoTen), xungHo: u.gt === 'Nữ' ? 'chị' : u.gt === 'Nam' ? 'anh' : 'anh/chị', phongBan: u.pb, maPhongBan: u.maPB || '', loaiPhongBan: u.loaiPB || '', vaiTro: u.vt },
-           apps: kkFilterApps_(u, npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base)))))), stats: countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
+           apps: kkFilterApps_(u, npFilterApps_(u, dxFilterApps_(u, sctFilterApps_(u, uqFilterApps_(u, taFilterApps_(u, base)))))), stats: noCount ? readStats_() : countVisit_(), ai: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY') && base.includes('I002'),
            tb: tbSession_(u), np: npThongBao_(u), npv: npVer_(), fs: fsSession2_(u), expires: endOfDayIso_() };
 }
 
@@ -5969,7 +5973,9 @@ function hamNong(force) {
   run('giao việc', () => gvConfig_(true));
   run('chi phí', () => cpConfig_(true));
   run('nghỉ phép', () => { npDs_(true); fsDayNp_(); });
-  run('kiểm kê', () => { if (PropertiesService.getScriptProperties().getProperty('KK_SHEET_ID')) { CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']); kkConfig_(true); kkPhanCong_(); } });
+  run('kiểm kê', () => { const pp = PropertiesService.getScriptProperties(); if (pp.getProperty('KK_SHEET_ID')) { CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']); kkConfig_(true);
+    const h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(kkPhanCong_()))); if (pp.getProperty('KK_PC_H') !== h) { pp.setProperty('KK_PC_H', h); fsSsDirty_(); } } });
+  run('đăng nhập nhanh', () => fsSsSync_());
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6400,6 +6406,7 @@ function donThuocTinhCu_() {
    - Công tắc ở sheet HeThong: FS_BAT, FS_THONG_BAO, FS_NGHI_PHEP (1 = dùng Firestore, 0 = quay về cách cũ).
    ===================================================================== */
 const FS_CFG_BAN_DAU = [
+  ['FS_DANG_NHAP', '1', 'Đăng nhập nhanh: máy đã đăng nhập (chưa bấm Đăng xuất) tự vào trang chủ mỗi ngày (1); 0 = cán bộ nhập mã ID mỗi ngày như trước.'],
   ['FS_BAT', '1', 'Firestore (cơ sở dữ liệu tốc độ cao): 1 = bật, 0 = tắt toàn bộ, ứng dụng quay về chạy hoàn toàn qua Apps Script như trước.'],
   ['FS_THONG_BAO', '1', 'Thông báo nhận tức thì qua Firestore (1) thay cho máy hỏi máy chủ mỗi 60 giây (0).'],
   ['FS_NGHI_PHEP', '1', 'Lịch nghỉ điện toán cập nhật tức thì qua Firestore (1) hoặc theo lượt hỏi thông báo (0).']
@@ -6411,7 +6418,7 @@ function fsCfg_() {
   const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
   try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
   const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
-  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1' };
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0' };
   try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
@@ -6455,6 +6462,7 @@ function caiDatFirestore() {
   const kq = [];
   try { fbAccess_(); kq.push('✔ Khóa Firebase hợp lệ'); } catch (e) { ui.alert('Chưa có khóa', e.message + '\nChạy menu "Cài khóa Firebase" trước.', ui.ButtonSet.OK); return; }
   try { kq.push(fsDayNp_() ? '✔ Đã đẩy lịch nghỉ điện toán lên Firestore' : '• Lịch nghỉ: đang tắt (FS_NGHI_PHEP = 0)'); } catch (e) { kq.push('✘ Lịch nghỉ: ' + e.message); }
+  try { kq.push('✔ Lập phiên đăng nhập nhanh cho ' + fsSsSync_(true) + ' cán bộ'); } catch (e) { kq.push('✘ Đăng nhập nhanh: ' + e.message); }
   try { const ids = Object.values(loadData_(true).users).filter(u => u.tt === TT.ON).map(u => u.id); fsTinHieuTb_(ids); kq.push('✔ Tạo tín hiệu thông báo cho ' + ids.length + ' cán bộ'); } catch (e) { kq.push('✘ Tín hiệu thông báo: ' + e.message); }
   ui.alert('Firestore – giai đoạn 1', (them.length ? 'Đã thêm công tắc vào sheet HeThong: ' + them.join(', ') + '.\n' : '') + kq.join('\n') +
     '\n\nTiếp theo:\n1) Firebase → Firestore Database → Rules: dán quy tắc giai đoạn 1 (file firestore.rules trong gói GitHub) → Publish.\n2) Triển khai → Phiên bản mới.\n3) Cập nhật GitHub, mở trang tocdo.html trên điện thoại để đo.', ui.ButtonSet.OK);
@@ -6531,7 +6539,7 @@ function fsSctCfgPush_(cfg) {
   cfg = cfg || sctConfig_();
   fsSet_('cong/sct_cfg', { v: Date.now(), soNgayToiThieu: cfg.soNgayToiThieu, mucChi: cfg.mucChi, mucDich: cfg.mucDich, mdLoaiTru: cfg.mdLoaiTru, phuongTien: cfg.phuongTien,
     ptLoaiTru: cfg.ptLoaiTru, tuKhoa: cfg.tuKhoa, khungGio: cfg.khungGio, toiDaChuyen: cfg.toiDaChuyen, khoaSoNgay: cfg.khoaSoNgay, khaiBu: cfg.khaiBu, dkTruoc: cfg.dkTruoc,
-    lichSuTu: cfg.lichSuTu, phong: cfg.phong.filter(p => p.on).map(p => ({ pb: p.pb, ten: p.ten, ma: p.ma })) });
+    lichSuTu: cfg.lichSuTu, tenCN: cfg.tenCN || 'CHI NHÁNH TÂY TIỀN GIANG', phong: cfg.phong.filter(p => p.on).map(p => ({ pb: p.pb, ten: p.ten, ma: p.ma })) });
 }
 
 /* ---------- Đối soát Firestore → Sheet ---------- */
@@ -7069,3 +7077,74 @@ function apiKkBc_(b) {
   return { ok: true, tom, phuLuc: nPL, files: [{ name: ten + '.xlsx', mime: MimeType.MICROSOFT_EXCEL, b64: Utilities.base64Encode(xlsx.getBytes()) },
     { name: ten + '.pdf', mime: 'application/pdf', b64: Utilities.base64Encode(pdf.getBytes()) }] };
 }
+
+/* ---------- Xóa dữ liệu kiểm kê thử (trước khi chạy thật) ---------- */
+/** Xóa toàn bộ bản ghi của 1 collection Firestore (theo trang 300, ghi lô 450) */
+function fsXoaCollection_(col) {
+  let n = 0, token = '';
+  do {
+    const url = FS_BASE + '/' + col + '?pageSize=300&mask.fieldPaths=dot' + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+    const r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + fbAccess_() }, muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) throw new Error('Firestore ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+    const j = JSON.parse(r.getContentText() || '{}'), docs = (j.documents || []).map(d => d.name);
+    for (let i = 0; i < docs.length; i += 450) fsCommitRaw_({ writes: docs.slice(i, i + 450).map(name => ({ delete: name })) });
+    n += docs.length; token = j.nextPageToken || '';
+  } while (token);
+  return n;
+}
+/** Menu: xóa dữ liệu kiểm kê thử – giữ cấu hình, phân công, thông tin biên bản */
+function xoaDuLieuKiemKeThu() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Xóa dữ liệu kiểm kê thử',
+    'Sẽ XÓA: đợt kiểm kê đang mở, toàn bộ kết quả quét, danh sách bì trên Firestore; dữ liệu các sheet KK_DL_<tủ>; trạng thái chốt của các tủ; các file biên bản đã xuất (chuyển vào Thùng rác).\n' +
+    'GIỮ NGUYÊN: KK_CauHinh, KK_PhanCong (tick), KK_LoaiTSBD, thông tin biên bản (nơi, thành phần, KTKSNB) ở KK_Tu, nhật ký hệ thống.\n\nGõ XOA (chữ in hoa) để xác nhận:', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK || r.getResponseText().trim() !== 'XOA') { ui.alert('Đã hủy, chưa xóa gì.'); return; }
+  const kq = [];
+  try { fbAccess_(); } catch (e) { ui.alert('Chưa có khóa Firebase', e.message, ui.ButtonSet.OK); return; }
+  try { kq.push('Kết quả quét: ' + fsXoaCollection_('kkq') + ' lô'); } catch (e) { kq.push('✘ kkq: ' + e.message); }
+  try { kq.push('Danh sách bì: ' + fsXoaCollection_('kkds') + ' gói'); } catch (e) { kq.push('✘ kkds: ' + e.message); }
+  try { fsDel_('kk/hien'); kq.push('Đợt kiểm kê: đã xóa'); } catch (e) { kq.push('Đợt kiểm kê: ' + e.message); }
+  const f = kkFile_(); let nSh = 0;
+  f.getSheets().filter(s => /^KK_DL_/.test(s.getName())).forEach(s => { f.deleteSheet(s); nSh++; });
+  kq.push('Sheet dữ liệu tủ: xóa ' + nSh + ' sheet KK_DL_');
+  const tu = f.getSheetByName(KK_SH.TU);
+  if (tu.getLastRow() > 1) tu.getRange(2, KT.KHO + 1, tu.getLastRow() - 1, 7).clearContent(); // kho, tiền tố, số TSBĐ, số bì, trạng thái, người chốt, lúc chốt
+  kq.push('KK_Tu: xóa số liệu và trạng thái chốt (giữ thông tin biên bản)');
+  let nF = 0;
+  try { const id = PropertiesService.getScriptProperties().getProperty('KK_BB_FOLDER'); if (id) { const it = DriveApp.getFolderById(id).getFiles(); while (it.hasNext()) { it.next().setTrashed(true); nF++; } } } catch (e) {}
+  kq.push('Biên bản đã xuất: chuyển ' + nF + ' file vào Thùng rác');
+  PropertiesService.getScriptProperties().deleteProperty('KK_DOT_NAP');
+  CacheService.getScriptCache().removeAll(['kk_cfg', 'kk_pc']);
+  try { log_('', 'Hệ thống', 'Xóa dữ liệu kiểm kê thử', KK_APP, kq.join(' · '), ''); } catch (e) {}
+  ui.alert('Đã xóa dữ liệu kiểm kê thử', kq.join('\n') + '\n\nKhi chạy thật: Quản trị mở Kiểm kê → nạp file BUS045 mới → Nạp và mở đợt kiểm kê.\nCán bộ đã dùng thử: đóng hẳn ứng dụng rồi mở lại.', ui.ButtonSet.OK);
+}
+
+/* =====================================================================
+   PHẦN 23 – ĐĂNG NHẬP NHANH QUA FIRESTORE (v2.15.0)
+   - Mỗi sáng (lượt hâm nóng đầu ngày) Apps Script lập sẵn phiên làm việc trong ngày cho từng cán bộ: ss/cb_<ID>
+     (mã phiên trong ngày, quyền, danh sách ứng dụng…). Chỉ chính cán bộ đó đọc được (quy tắc bảo mật).
+   - Máy đã đăng nhập Firebase (đã nhập mã ID ít nhất 1 lần, chưa bấm Đăng xuất) mở ứng dụng là vào thẳng trang chủ (~0,3 giây).
+   - Sửa CanBo/VaiTro/UngDung/PhongBan, khóa cán bộ: lượt hâm nóng kế tiếp (≤ 10 phút) lập lại / xóa phiên.
+   - Công tắc FS_DANG_NHAP (sheet HeThong): 0 = cán bộ nhập mã ID mỗi ngày như trước.
+   ===================================================================== */
+const FS_DN_ROW = ['FS_DANG_NHAP', '1', 'Đăng nhập nhanh: máy đã đăng nhập (chưa bấm Đăng xuất) tự vào trang chủ mỗi ngày (1); 0 = cán bộ nhập mã ID mỗi ngày như trước.'];
+function fsSsDirty_() { try { CacheService.getScriptCache().put('ss_dirty', '1', CFG_SEC); } catch (e) {} }
+/** Lập phiên trong ngày cho mọi cán bộ (đầu ngày hoặc khi phân quyền đổi) */
+function fsSsSync_(force) {
+  const c = fsCfg_(); if (!c.on || !c.dn) return 0;
+  const p = PropertiesService.getScriptProperties(), dk = today_(), cache = CacheService.getScriptCache();
+  if (!force && p.getProperty('SS_NGAY') === dk && !cache.get('ss_dirty')) return 0;
+  cache.remove('ss_dirty');
+  MEMO_DATA_ = null; const users = Object.values(loadData_(true).users), docs = [], del = [];
+  users.forEach(u => {
+    if (u.tt !== TT.ON) { del.push(FS_DOC + '/ss/cb_' + u.id); return; }
+    try { docs.push({ path: 'ss/cb_' + u.id, data: Object.assign({ ok: true, day: dk, token: makeToken_(u.id), lap: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') }, session_(u, true)) }); }
+    catch (e) { console.warn('ss ' + u.id + ': ' + e.message); }
+  });
+  fsCommit_(docs);
+  for (let i = 0; i < del.length; i += 450) fsCommitRaw_({ writes: del.slice(i, i + 450).map(name => ({ delete: name })) });
+  p.setProperty('SS_NGAY', dk);
+  return docs.length;
+}
+/** API: đếm lượt truy cập khi máy vào bằng đăng nhập nhanh */
+function apiDem_(b) { const v = checkToken_(b.token); if (v.error) return v; return { ok: true, stats: countVisit_() }; }

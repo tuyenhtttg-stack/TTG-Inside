@@ -3196,7 +3196,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.14.0 · 10/12/2026';
+const APP_VERSION='2.15.0 · 11/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -3454,7 +3454,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   loginErr((LOGIN_ERR[r.error]||(()=>r.message||'Máy chủ đang bận, thử lại sau ít phút.'))(r));uid.focus();
 });
 function logout(reason){
-  saveSess(null);window.ntStop?.();if(typeof NPH!=='undefined')NPH.blinked='';if(typeof fbStop==='function')fbStop();if(typeof TTGStore!=='undefined')TTGStore.clear();for(const k in OPENED)delete OPENED[k];Object.assign(BT,{ngay:[],docs:{},latest:null,cur:null,at:0});
+  saveSess(null);window.ntStop?.();if(typeof NPH!=='undefined')NPH.blinked='';if(typeof fbStop==='function')fbStop(reason!=='expired');if(typeof TTGStore!=='undefined')TTGStore.clear();for(const k in OPENED)delete OPENED[k];Object.assign(BT,{ngay:[],docs:{},latest:null,cur:null,at:0});
   if(typeof TA!=='undefined'){Object.assign(TA,{d:null,batch:[],huy:null,q:'',pbFilter:''});TB.d=null;TB.to='';}
   showLogin({expired:'Phiên đăng nhập đã hết hạn. Nhập lại mã ID.',revoked:'Tài khoản đã bị khóa hoặc thay đổi. Liên hệ cán bộ quản trị.'}[reason]||'');
 }
@@ -4418,7 +4418,9 @@ async function uqDemo(action,d){
    ===================================================================== */
 const SC={d:null,thang:'',pt:'',busy:false},SQ={d:null,pb:'',thang:'',who:'',st:'',lim:40,timer:null};
 /** v2.13.0: sổ công tác đọc/ghi Firestore khi bật FS_SCT; lỗi thì dùng đường Apps Script như cũ */
-const scApi=(action,data={},ms)=>DEMO?sctDemo(action,data):(typeof sctFsOn==='function'&&sctFsOn()&&action!=='sctq_pdf'
+const scApi=(action,data={},ms)=>DEMO?sctDemo(action,data):(typeof sctFsOn==='function'&&sctFsOn()&&action==='sctq_pdf'
+  ?sctPdfLocal(data).catch(e=>{console.warn('PDF trên máy → máy chủ:',e&&e.message||e);return api(action,{token:S?.token,...data},null,ms)})
+  :typeof sctFsOn==='function'&&sctFsOn()&&action!=='sctq_pdf'
   ?sctFs(action,data).catch(e=>{console.warn('Sổ công tác Firestore → dự phòng:',e&&e.message||e);return api(action,{token:S?.token,...data},null,ms)})
   :api(action,{token:S?.token,...data},null,ms));
 const scNorm=s=>taKhongDau(String(s||'')).toLowerCase().replace(/\s+/g,' ').trim();
@@ -6773,11 +6775,7 @@ async function fbStart(){
   if(DEMO||!S||!S.fs||!S.fs.on||FB.st==='on'||FB.st==='busy')return;
   FB.st='busy';const t0=performance.now();
   try{
-    if(!FB.m){const [a,au,fs]=await Promise.all([import(FB_URL('app')),import(FB_URL('auth')),import(FB_URL('firestore'))]);FB.m={...a,...au,...fs}}
-    const m=FB.m;
-    if(!FB.app){FB.app=m.initializeApp(FB_CFG);FB.auth=m.getAuth(FB.app);
-      try{FB.db=m.initializeFirestore(FB.app,{localCache:m.persistentLocalCache()})}catch(e){FB.db=m.getFirestore(FB.app)}} // lưu đệm trên máy: mở lại có dữ liệu ngay
-    await FB.auth.authStateReady();
+    const m=await fbInit(); // lưu đệm trên máy: mở lại có dữ liệu ngay
     const uid=S.fs.uid;
     let lai=!FB.auth.currentUser||FB.auth.currentUser.uid!==uid;
     if(!lai&&S.fs.ch){try{lai=(await FB.auth.currentUser.getIdTokenResult()).claims.ch!==S.fs.ch}catch(e){}} // quyền đổi → xin vé mới
@@ -6787,7 +6785,7 @@ async function fbStart(){
       await m.signInWithCustomToken(FB.auth,r.ft);
     }
     if(!S||S.fs?.uid!==uid){FB.st='off';return}
-    FB.ms.start=Math.round(performance.now()-t0);FB.st='on';fbListen();
+    FB.ms.start=Math.round(performance.now()-t0);FB.st='on';store.set('fb.uid',uid);fbListen();
   }catch(e){FB.st='err';console.warn('Firestore chưa dùng được, giữ cách cũ:',e&&e.message||e)}
 }
 function fbListen(){
@@ -6795,7 +6793,7 @@ function fbListen(){
   if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
   if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
 }
-async function fbStop(){if(typeof sfsReset==='function')sfsReset();FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
 /** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
 function npTinh(d,uid){
   const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
@@ -7204,6 +7202,77 @@ function kkParse(aoa){
   const out=Object.values(tus).map(t=>{const p={};Object.keys(t._m).forEach(m=>{const k=m.replace(/-?\d+$/,'');p[k]=(p[k]||0)+1});
     t.pfx=Object.entries(p).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';if(t.pfx&&!t.pfx.endsWith('-'))t.pfx+='-';delete t._m;tong.bi+=t.bi;return t}).sort((a,b)=>b.bi-a.bi);
   return{ngayDl,tus:out,tong};
+}
+
+
+/* =====================================================================
+   v2.15.0 – ĐĂNG NHẬP NHANH + XUẤT PDF SỔ CÔNG TÁC NGAY TRÊN MÁY
+   ===================================================================== */
+/** Khởi tạo Firebase (dùng chung cho phiên làm việc và đăng nhập nhanh) */
+async function fbInit(){
+  if(!FB.m){const [a,au,fs]=await Promise.all([import(FB_URL('app')),import(FB_URL('auth')),import(FB_URL('firestore'))]);FB.m={...a,...au,...fs}}
+  const m=FB.m;
+  if(!FB.app){FB.app=m.initializeApp(FB_CFG);FB.auth=m.getAuth(FB.app);
+    try{FB.db=m.initializeFirestore(FB.app,{localCache:m.persistentLocalCache()})}catch(e){FB.db=m.getFirestore(FB.app)}}
+  await FB.auth.authStateReady();return m;
+}
+/** Mở ứng dụng khi chưa có phiên hôm nay: máy đã đăng nhập Firebase → đọc phiên trong ngày ss/<uid> → vào thẳng trang chủ */
+async function fbDangNhapNhanh(){
+  if(DEMO||!API_URL||S)return;const uid=store.get('fb.uid');if(!uid)return;
+  const note=document.createElement('p');note.className='hint';note.style.textAlign='center';note.textContent='Đang đăng nhập tự động…';
+  const at=$('#loginErr');if(at)at.before(note);
+  try{
+    await Promise.race([(async()=>{
+      await fbInit();if(!FB.auth.currentUser||FB.auth.currentUser.uid!==uid)throw new Error('no-auth');
+      const s=await FB.m.getDocFromServer(FB.m.doc(FB.db,'ss',uid)),d=s.exists()?s.data():null;
+      if(!d||d.day!==VN_DAY()||!d.token)throw new Error('no-session');
+      if(S)return;applySession(d);go((location.hash||'#home').slice(1),true);toast(`${$('#hello').textContent}!`);
+      api('dem',{token:S.token}).then(r=>{if(r&&r.ok&&S){S.stats=r.stats;saveSess(S);renderStats()}});
+    })(),sleep(7000).then(()=>{throw new Error('timeout')})]);
+  }catch(e){console.info('Đăng nhập nhanh chưa dùng được:',e&&e.message)}
+  finally{note.remove()}
+}
+/* ---------- PDF sổ công tác lập ngay trên máy (pdfmake, chữ Roboto có dấu tiếng Việt) ---------- */
+async function sctPdfLocal(d){
+  await kkLib('lib/pdfmake.min.js','pdfMake');if(!window.pdfMake.vfs||!Object.keys(window.pdfMake.vfs).length)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='lib/pdfmake_vfs_fonts.js';s.onload=res;s.onerror=()=>rej(new Error('Không tải được phông chữ PDF'));document.head.appendChild(s)});
+  const r=await sctFs('sctq_load',{pb:d.pb,thang:d.thang});if(!r.ok)return r;
+  const c=SFS.cfg,t=btToday(),ym=r.thang,[y,m]=ym.split('-').map(Number),nd=new Date(Date.UTC(y,m,0)).getUTCDate(),to=ym+'-'+String(nd).padStart(2,'0'),MM=String(m).padStart(2,'0');
+  const asOf=t<=to?sfsNowTxt():'',p=c.phong.find(x=>x.pb===d.pb)||{pb:d.pb,ten:d.pb,ma:d.pb},dmy=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'';
+  const th=r.tongHop.filter(e=>e.pb===d.pb).map(e=>({...e,luot:r.items.filter(x=>x.id===e.id&&x.tt!=='Đã hủy').sort((a,b)=>(a.bd+a.gioBd).localeCompare(b.bd+b.gioBd))}));
+  const tien=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' đ',kl=e=>e.ctp?(e.du?'Đủ điều kiện chấm công tác phí':'Không đủ điều kiện'):'Không thuộc diện chấm công tác phí';
+  let doc,name;
+  if(d.loai==='bcc'){
+    const list=th.filter(e=>e.ctp),sc=.7,w=[32,150].concat(Array(31).fill(21),[62,105]).map(x=>x*sc);
+    const head=['Số TT','Họ và tên CB-CNV'].concat(Array.from({length:31},(_,i)=>String(i+1)),['TC số ngày đi công tác','Số tiền đề nghị chi công tác phí']).map((x,i)=>({text:x,bold:true,alignment:'center',fillColor:i>=2&&i<33&&i-1>nd?'#D9D9D9':null}));
+    const body=list.map((e,n)=>{const days=new Set(e.ngay.map(x=>+x.slice(8,10)));return[{text:String(n+1),alignment:'center'},{text:e.ten}].concat(Array.from({length:31},(_,i)=>({text:days.has(i+1)?'+':'',alignment:'center',fillColor:i+1>nd?'#D9D9D9':null})),[{text:String(e.soNgay),alignment:'center'},{text:tien(e.tien),alignment:'right'}])});
+    doc={pageSize:'A4',pageOrientation:'landscape',pageMargins:[20,22,20,22],defaultStyle:{font:'Roboto',fontSize:7},content:[
+      {columns:[{width:260,stack:['NGÂN HÀNG TMCP CÔNG THƯƠNG VIỆT NAM',c.tenCN||'CHI NHÁNH TÂY TIỀN GIANG',p.ten.toUpperCase()],bold:true,alignment:'center',fontSize:8},{text:''}]},
+      {text:'BẢNG CHẤM CÔNG CÔNG TÁC PHÍ',bold:true,fontSize:13,alignment:'center',margin:[0,10,0,2]},
+      {text:'Tháng  '+MM+'  năm '+y+(asOf?'   (số liệu tính đến '+asOf+')':''),fontSize:9,alignment:'center',margin:[0,0,0,8]},
+      {table:{headerRows:1,widths:w,body:[head].concat(body.length?body:[[{text:'Không có cán bộ thuộc diện chấm công tác phí trong tháng.',colSpan:35,alignment:'center'}].concat(Array(34).fill(''))])},layout:{hLineWidth:()=>.6,vLineWidth:()=>.6,paddingLeft:()=>1,paddingRight:()=>1}},
+      {columns:[{text:'Lập biểu\n(Ký, ghi rõ họ tên)',bold:true,alignment:'center'},{text:'Xác nhận của Lãnh đạo Phòng\n(Ký, ghi rõ họ tên)',bold:true,alignment:'center'}],margin:[0,18,0,0],fontSize:8}]};
+    name='Bang_Cham_Cong_Cong_Tac_'+p.ma+'_Thang_'+MM+'_'+y+'.pdf';
+  }else{
+    const content=[{text:'BÁO CÁO SỔ CÔNG TÁC VÀ CHẤM CÔNG TÁC PHÍ',style:'h'},{text:p.ten,style:'h'},{text:'Tháng '+MM+'/'+y,style:'h'}];
+    if(asOf)content.push({text:'(Số liệu tính đến '+asOf+' – tháng chưa kết thúc)',italics:true,alignment:'center',margin:[0,0,0,6]});
+    const H=['STT','Ngày bắt đầu','Thời gian','Nội dung công tác','Ghi chú'].map(x=>({text:x,bold:true,fillColor:'#E8E8E8',alignment:'center'}));
+    th.forEach(e=>{
+      content.push({text:'Cán bộ: '+e.ten,bold:true,margin:[0,10,0,2]});
+      content.push({table:{headerRows:1,widths:[20,52,52,'*',112],body:[H].concat(e.luot.map((x,i)=>{const f=x.loaiTru?'#F2F2F2':null;
+        return[{text:String(i+1),alignment:'center',fillColor:f},{text:dmy(x.bd),alignment:'center',fillColor:f},{text:x.gioBd+'–'+x.gioKt+(x.kt!==x.bd?'\nđến '+dmy(x.kt):''),alignment:'center',fillColor:f},
+          {text:[x.mucDich?{text:x.mucDich+': ',bold:true}:'',x.noiDung||''],fillColor:f},{text:[x.pt||'',x.loaiTru?{text:'\n(Không tính ngày: '+x.loaiTru+(x.tt==='Từ chối'&&x.lyDo?' – '+x.lyDo:'')+')',italics:true}:''],fillColor:f}]}))},layout:{hLineWidth:()=>.6,vLineWidth:()=>.6}});
+      content.push({text:'» Số lượt khai báo: '+e.soLuot+'  |  Số ngày thực tế đi công tác: '+e.soNgay+'  |  Kết luận: '+kl(e),bold:true,margin:[0,3,0,4]});
+    });
+    if(!th.length)content.push({text:'Không có lượt đăng ký công tác trong tháng.',alignment:'center',margin:[0,8]});
+    content.push({text:'BẢNG TỔNG HỢP',bold:true,fontSize:11,margin:[0,12,0,4]});
+    content.push({table:{headerRows:1,widths:['*',70,70,112],body:[['Cán bộ','Số lượt khai báo','Số ngày thực tế','Kết luận'].map(x=>({text:x,bold:true,fillColor:'#E8E8E8',alignment:'center'}))]
+      .concat(th.map(e=>[e.ten,{text:String(e.soLuot),alignment:'center'},{text:String(e.soNgay),alignment:'center'},e.ctp?(e.du?'Đủ điều kiện':'Không đủ điều kiện'):'Không thuộc diện']))},layout:{hLineWidth:()=>.6,vLineWidth:()=>.6}});
+    content.push({columns:[{text:[{text:'NGƯỜI LẬP BÁO CÁO',bold:true},'\n(Ký, ghi rõ họ tên)'],alignment:'center'},{text:[{text:'XÁC NHẬN CỦA LÃNH ĐẠO PHÒNG',bold:true},'\n(Ký, ghi rõ họ tên)'],alignment:'center'}],margin:[0,22,0,0]});
+    doc={pageSize:'A4',pageMargins:[37,40,37,40],defaultStyle:{font:'Roboto',fontSize:9},styles:{h:{fontSize:13,bold:true,alignment:'center',margin:[0,0,0,2]}},content};
+    name='So_Cong_Tac_'+p.ma+'_Thang_'+MM+'_'+y+'.pdf';
+  }
+  const b64=await new Promise(res=>window.pdfMake.createPdf(doc).getBase64(res));
+  return{ok:true,name,pdf:b64,local:true};
 }
 
 /* Xem thử (không có máy chủ): dữ liệu mẫu, tên giả trừ cán bộ điện toán do chi nhánh cung cấp */
@@ -9728,6 +9797,7 @@ function tpDemo(action,d){return new Promise(r=>setTimeout(()=>r(action==='thiep
     :action==='thiep_ai'?{ok:true,aiCon:4,goiY:[`Kính chúc ${d.xungHo} một tuổi mới an khang, hạnh phúc và gặt hái nhiều thành công. (lời chúc xem thử)`,`Chúc mừng sinh nhật ${d.xungHo}! Mong ${d.xungHo} luôn vui khỏe, bình an bên gia đình. (lời chúc xem thử)`,`Sinh nhật vui vẻ, vạn sự như ý! (lời chúc xem thử)`]}:{ok:true}),300))}
 
 /* Khởi động phần bổ sung: chuông thông báo; nạp dữ liệu cho màn hình đang mở sẵn (mở lại trang hoặc bấm vào thông báo) */
+if(!S&&typeof fbDangNhapNhanh==='function')fbDangNhapNhanh();
 if(S){ntStart();fbStart();const cur=ALL.find(t=>!$('#v-'+t.id).hidden);
   if(cur&&['uy-quyen','so-cong-tac','ql-cong-tac','cp-nhatky','cp-baocao','tinh-lai','diem-atm','thiep','qr-hoc-phi','dat-xe','dieu-phoi-xe','chuyen-xe','tra-cuu-hd','giao-viec','dieu-hanh-gv','nghi-phep','kiem-ke'].includes(cur.id))window.dispatchEvent(new CustomEvent('ttg:view',{detail:cur.id}))}
 </script>

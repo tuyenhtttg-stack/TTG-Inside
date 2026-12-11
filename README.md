@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.15.0 · 11/12/2026 – Đăng nhập nhanh · PDF sổ công tác lập trên máy
+- Đăng nhập nhanh: Apps Script lập sẵn phiên trong ngày ss/cb_<ID> trên Firestore (đầu ngày, hoặc khi sửa CanBo/VaiTro/UngDung/PhongBan/phân công kiểm kê). Máy đã đăng nhập Firebase mở app là vào thẳng trang chủ, không chờ Apps Script. Cán bộ bị khóa: phiên bị xóa ngay ở lần hâm nóng kế tiếp.
+- Công tắc HeThong FS_DANG_NHAP (1 = bật, 0 = quay lại nhập ID mỗi ngày như cũ). Lượt truy cập vẫn đếm (gọi nền 'dem').
+- Màn hình lãnh đạo phòng: "Báo cáo sổ công tác" và "Bảng chấm công công tác phí" lập PDF ngay trên điện thoại (pdfmake, lib/pdfmake*.js), lỗi thì tự chuyển về máy chủ.
+- firestore.rules v2.15.0 (thêm ss).
+
 ## v2.14.0 · 10/12/2026 – Kiểm kê bì hồ sơ TSBĐ (I022)
 - Code.gs PHẦN 22: file KhongGianSoNoiBo_KiemKe (KK_CauHinh, KK_Tu, KK_PhanCong, KK_LoaiTSBD, KK_DL_<tủ>); API kk_moi/kk_nap_tu/kk_xong (nạp), kk_chot, kk_tt, kk_info, kk_bc (biên bản xlsx + pdf từng tủ / tổng hợp). Menu *Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)*, *Lập / cập nhật danh sách phân công kiểm kê*. Vé Firebase kèm quyền kk.
 - index.html: màn hình Kiểm kê (nhóm Tài sản bảo đảm): nạp BUS045 (xóa CIF trên máy), tiến độ trực tiếp, quét camera (BarcodeDetector / ZXing), nhập tay có gợi ý, chốt tủ, xuất biên bản.
