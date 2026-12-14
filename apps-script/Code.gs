@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.16.0 · 11/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.17.0 · 14/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -94,6 +94,7 @@ function onOpen() {
     .addItem('Đưa sổ công tác lên Firestore (bật FS_SCT)', 'caiDatSctFirestore')
     .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
     .addItem('Đưa giao việc lên Firestore (bật FS_GIAO_VIEC)', 'caiDatGvFirestore')
+    .addItem('Đưa đặt xe lên Firestore (bật FS_DAT_XE)', 'caiDatDxFirestore')
     .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
     .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
     .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
@@ -456,7 +457,8 @@ function route_(body) {
       case 'dx_tx_load': return apiDxTxLoad_(body);
       case 'dx_tx_dongy': return apiDxTxDongY_(body);
       case 'dx_tx':      return apiDxTx_(body);
-      case 'dx_vitri':   return apiDxViTri_(body);
+      case 'dx_vitri':   return dxFsViTri_(apiDxViTri_(body));
+      case 'dx_fs_sync': return apiDxFsSync_(body);
       case 'hd_cfg':     return apiHdCfg_(body);
       case 'hd_log':     return apiHdLog_(body);
       case 'gv_load':    return apiGvLoad_(body);
@@ -4170,7 +4172,7 @@ function dxKiemTra_(cfg) {
 }
 
 /* ---------- Cấu hình, quyền ---------- */
-function dxFile_() { const id = PropertiesService.getScriptProperties().getProperty('DX_SHEET_ID'); if (!id) throw new Error('dx_not_setup'); return SpreadsheetApp.openById(id); }
+function dxFile_() { if (DX_FILE_MEMO) return DX_FILE_MEMO; const id = PropertiesService.getScriptProperties().getProperty('DX_SHEET_ID'); if (!id) throw new Error('dx_not_setup'); return SpreadsheetApp.openById(id); }
 function dxConfig_(fresh) {
   const cache = CacheService.getScriptCache();
   if (!fresh) { const hit = cache.get('dx_cfg'); if (hit) return JSON.parse(hit); }
@@ -4241,6 +4243,7 @@ function dxKm_(a1, o1, a2, o2) {
 /* ---------- Đọc, ghi sổ chuyến ---------- */
 function dxSheet_(f) { const sh = (f || dxFile_()).getSheetByName(DX_SH.CT); if (!sh) throw new Error('dx_not_setup'); return sh; }
 function dxRows_(sh) {
+  if (DX_ROWS_MEMO && sh.getName() === DX_SH.CT) return DX_ROWS_MEMO;
   const n = sh.getLastRow() - 1; if (n < 1) return [];
   const s = v => String(v == null ? '' : v).trim(), j = v => { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
   return sh.getRange(2, 1, n, DX_NCOL).getValues().map((r, i) => {
@@ -4371,6 +4374,7 @@ function dxLich_(trips, cfg, ngay, now, ct, myId) {
 }
 function dxDonMacDinh_(u, cfg) { const d = cfg.diemDon.find(z => z.pbs.includes(u.pb)); return d ? d.ten : (cfg.diemDon[0] ? cfg.diemDon[0].ten : ''); }
 function dxLienHe_() {
+  if (DX_LH_MEMO) return DX_LH_MEMO;
   const sh = dxFile_().getSheetByName(DX_SH.LH), out = {}; if (!sh || sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach((r, i) => { const id = String(r[0]).trim(); if (id) out[id] = { row: i + 2, email: String(r[2] || '').trim().toLowerCase(), sdt: String(r[3] || '').trim() }; });
   return out;
@@ -5983,6 +5987,7 @@ function hamNong(force) {
     const h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(kkPhanCong_()))); if (pp.getProperty('KK_PC_H') !== h) { pp.setProperty('KK_PC_H', h); fsSsDirty_(); } } });
   run('đăng nhập nhanh', () => fsSsSync_());
   run('giao việc', () => gvFsAuto_());
+  run('đặt xe', () => dxFsAuto_());
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6425,7 +6430,7 @@ function fsCfg_() {
   const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
   try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
   const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
-  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0', gv: on && kv.FS_GIAO_VIEC === '1' };
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0', gv: on && kv.FS_GIAO_VIEC === '1', dx: on && kv.FS_DAT_XE === '1' };
   try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
@@ -6508,6 +6513,7 @@ function apiFbToken2_(b) {
 function fsSession2_(u) {
   const s = fsSession_(u); if (!s.on) return s;
   try { s.gv = fsCfg_().gv && userApps_(u).includes(GV_APP); } catch (e) { s.gv = false; }
+  try { s.dx = fsCfg_().dx && userApps_(u).some(a => [DX_APP, DX_APP_DP, DX_APP_TX].includes(a)); } catch (e) { s.dx = false; }
   const c = fbClaims_(u); s.ch = c.ch; s.kk = c.kk;
   let sct = false; try { sct = fsCfg_().sct; } catch (e) {}
   if (sct) Object.assign(s, { sct: true, ten: u.hoTen, pb: u.pb, pbm: c.sct.p, ctp: c.sct.c, cl: { s: c.sct.s, t: c.sct.t, f: c.sct.f } });
@@ -7291,4 +7297,97 @@ function caiDatGvFirestore() {
   const r = gvFsSync_('full');
   ui.alert('Giao việc đã lên Firestore', r.ok ? 'Đã lập cho ' + r.nguoi + ' cán bộ: ghi ' + r.ghi + ' bản ghi, xóa ' + r.xoa + ' (' + Math.round(r.ms / 1000) + ' giây) và bật FS_GIAO_VIEC = 1.\n\n' +
     'Hệ thống tự cập nhật sau mỗi thao tác và mỗi 10 phút. Muốn quay về cách cũ: đặt FS_GIAO_VIEC = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
+}
+
+/* =====================================================================
+   PHẦN 25 – ĐẶT XE, ĐIỀU PHỐI, CHUYẾN XE ĐỌC TỪ FIRESTORE (v2.17.0)
+   Ghi (đặt, hủy, điều phối, nhận chuyến, bắt đầu/kết thúc…) vẫn qua Apps Script.
+   Apps Script lập sẵn:
+     dxc/chung   – mọi cán bộ đọc: trạng thái xe, lịch xe từng ngày (không tên người đặt),
+                   danh sách chuyến đang hiệu lực rút gọn để máy tự kiểm tra còn xe khi đặt
+     dxu/cb_<ID> – riêng từng cán bộ: dx_load (chuyến của tôi), dx_dp_load (điều phối/theo dõi),
+                   dx_tx_load (tài xế)
+   Đồng bộ: máy gọi ngầm dx_fs_sync sau mỗi lần ghi; vị trí xe (dx_vitri) tối đa 1 lần/phút;
+   hâm nóng mỗi 10 phút. Chỉ ghi bản ghi có thay đổi (sheet ẩn DX_FsHash).
+   ===================================================================== */
+const FS_DX_ROW = ['FS_DAT_XE', '0', 'Đặt xe, Điều phối, Chuyến xe đọc từ Firestore (1) hoặc qua Apps Script như trước (0). Chạy menu "Đưa đặt xe lên Firestore" để bật lần đầu.'];
+const DX_FSH = 'DX_FsHash', DX_FS_APPS = [DX_APP, DX_APP_DP, DX_APP_TX];
+var DX_ROWS_MEMO = null, DX_FILE_MEMO = null, DX_LH_MEMO = null;
+
+/** Mã ẩn danh người đặt trên lịch chung (để máy tô "chuyến của tôi" mà không lộ ID người khác) */
+function dxFsUH_(id) {
+  const k = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET') || 'ttg';
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, 'dx:' + k + ':' + id, Utilities.Charset.UTF_8)).slice(0, 10);
+}
+function dxFsHashSheet_(f) {
+  let sh = f.getSheetByName(DX_FSH);
+  if (!sh) { sh = f.insertSheet(DX_FSH); sh.getRange(1, 1, 1, 2).setValues([['Khóa Firestore (hệ thống tự ghi, không sửa)', 'Hash']]); try { sh.hideSheet(); } catch (e) {} }
+  return sh;
+}
+/** Dữ liệu chung cho mọi cán bộ */
+function dxFsChung_(trips, cfg, now) {
+  const today = now.slice(0, 10), n = Math.min(31, cfg.datTruocNgay || 7), lich = {}, idOf = {}, uh = {};
+  trips.forEach(x => { idOf[x.ma] = x.id; });
+  const H = id => uh[id] || (uh[id] = dxFsUH_(id));
+  const bar = b => ({ di: b.di, ve: b.ve, tt: b.tt, ut: b.ut, cuaToi: false, u: H(idOf[b.ma]) });
+  for (let i = -1; i <= n; i++) {
+    const d = dxAddDay_(today, i), L = dxLich_(trips, cfg, d, now, true);
+    lich[d] = Object.assign({}, L, { xe: L.xe.map(c => Object.assign({}, c, { bars: c.bars.map(bar) })), cho: L.cho.map(bar) });
+  }
+  return { tu: dxAddDay_(today, -1), xe: dxTrangThaiXe_(trips, cfg, now), lich,
+    act: trips.filter(x => DX_ACTIVE.includes(x.tt)).map(x => ({ ma: x.ma, di: x.di, ve: x.ve, tt: x.tt, maXe: x.maXe, soNguoi: x.soNguoi })),
+    k: { xe: cfg.xe.map(c => ({ ma: c.ma, ten: c.ten, khach: c.khach })), demPhut: cfg.demPhut, gioTu: cfg.gioTu, gioDen: cfg.gioDen, datTruocNgay: cfg.datTruocNgay, hanDatGio: cfg.hanDatGio } };
+}
+/** Riêng từng cán bộ (đúng như kết quả API; lịch/trạng thái xe lấy ở bản chung) */
+function dxFsRieng_(u, trips, cfg, now) {
+  const tok = makeToken_(u.id), apps = userApps_(u), role = dxRole_(u, cfg), o = { h: dxFsUH_(u.id) };
+  if (apps.includes(DX_APP)) { const l = apiDxLoad_({ token: tok }); if (l.ok) { delete l.xe; delete l.lich; o.load = l; } }
+  if (apps.includes(DX_APP_DP) && role.xem) {
+    const d = apiDxDpLoad_({ token: tok });
+    if (d.ok) { const today = now.slice(0, 10), lc = {}; for (let i = -1; i <= 7; i++) { const g = dxAddDay_(today, i); lc[g] = dxLich_(trips, cfg, g, now, true); } d.lichCt = lc; o.dp = d; }
+  }
+  if (apps.includes(DX_APP_TX) && (role.taiXe || role.full)) { const t = apiDxTxLoad_({ token: tok }); if (t.ok) o.tx = t; }
+  return o;
+}
+function dxFsSync_(lyDo) {
+  const fc = fsCfg_(); if (!fc.on || !fc.dx) return { skip: true };
+  const lock = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { busy: true };
+  const t0 = Date.now();
+  try {
+    const f = dxFile_(); DX_FILE_MEMO = f; const trips = dxRows_(dxSheet_(f)); DX_ROWS_MEMO = trips; DX_LH_MEMO = dxLienHe_();
+    const cfg = dxConfig_(), now = dxNow_(), hs = dxFsHashSheet_(f), H = gvFsHashRead_(hs), H2 = {}, docs = [];
+    const put = (path, o) => { const h = gvFsHash_(o), js = JSON.stringify(o); if (js.length > 900000) return; H2[path] = h; if (H[path] !== h) docs.push({ path, data: { j: js, v: Date.now() } }); };
+    put('dxc/chung', dxFsChung_(trips, cfg, now));
+    Object.values(loadData_().users).filter(u => u.tt === TT.ON && u.hoTen && userApps_(u).some(a => DX_FS_APPS.includes(a)))
+      .forEach(u => { try { put('dxu/cb_' + u.id, dxFsRieng_(u, trips, cfg, now)); } catch (e) { console.error('dxFs ' + u.id, e); } });
+    Object.keys(H).forEach(k => { if (!H2[k]) docs.push({ path: k, del: true }); });
+    gvFsWrite_(docs); gvFsHashWrite_(hs, H2);
+    return { ok: true, lyDo: lyDo || '', ghi: docs.filter(d => !d.del).length, xoa: docs.filter(d => d.del).length, ms: Date.now() - t0 };
+  } finally { DX_ROWS_MEMO = DX_FILE_MEMO = DX_LH_MEMO = null; lock.releaseLock(); }
+}
+function dxFsAuto_() { const r = dxFsSync_('hâm nóng'); return r.ok ? 'ghi ' + r.ghi + ', xóa ' + r.xoa + ' (' + r.ms + ' ms)' : JSON.stringify(r); }
+/** Máy vừa ghi xong → lập lại */
+function apiDxFsSync_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  try { return { ok: true, r: dxFsSync_('máy') }; } catch (e) { return { error: 'fs', message: e.message }; }
+}
+/** Vị trí xe gửi lên: cập nhật bản đồ điều phối tối đa 1 lần/phút */
+function dxFsViTri_(r) {
+  try {
+    if (r && r.ok && !r.dung && fsCfg_().dx) { const c = CacheService.getScriptCache(); if (!c.get('dx_fs_vt')) { c.put('dx_fs_vt', '1', 60); dxFsSync_('vị trí'); } }
+  } catch (e) { console.error('dxFsViTri', e); }
+  return r;
+}
+/** Menu: đưa đặt xe lên Firestore và bật FS_DAT_XE */
+function caiDatDxFirestore() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Đưa đặt xe lên Firestore', 'Lập sẵn trạng thái xe, lịch xe, chuyến của từng cán bộ, màn hình điều phối và chuyến xe của tài xế trên Firestore rồi bật FS_DAT_XE = 1.\nCó thể chạy lại bất cứ lúc nào để làm mới. Tiếp tục?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  try { fbAccess_(); dxConfig_(); } catch (e) { ui.alert('Chưa sẵn sàng', e.message, ui.ButtonSet.OK); return; }
+  const sh = ss_().getSheetByName(HT_SH), v = sh.getDataRange().getValues(), i = v.findIndex(r => String(r[0]).trim() === 'FS_DAT_XE');
+  if (i >= 0) sh.getRange(i + 1, 2).setValue('1'); else sh.appendRow([FS_DX_ROW[0], '1', FS_DX_ROW[2]]);
+  CacheService.getScriptCache().remove('fs_cfg');
+  const r = dxFsSync_('cài đặt');
+  ui.alert('Đặt xe đã lên Firestore', r.ok ? 'Đã ghi ' + r.ghi + ' bản ghi (' + Math.round(r.ms / 1000) + ' giây) và bật FS_DAT_XE = 1.\n\n' +
+    'Hệ thống tự cập nhật sau mỗi thao tác, khi xe gửi vị trí (tối đa 1 lần/phút) và mỗi 10 phút. Muốn quay về cách cũ: đặt FS_DAT_XE = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
 }

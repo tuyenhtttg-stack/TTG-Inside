@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.17.0 · 14/12/2026 – Đặt xe, Điều phối, Chuyến xe đọc từ Firestore
+- dxc/chung (mọi cán bộ): trạng thái xe, lịch xe 32 ngày (không tên/ID người đặt – mã ẩn danh để tô "lịch của anh"), chuyến hiệu lực rút gọn. dxu/cb_<ID>: dx_load (chuyến của tôi), dx_dp_load + lịch 7 ngày có tên (điều phối/theo dõi), dx_tx_load (tài xế).
+- Kiểm tra còn xe khi đặt (dx_kiemtra) tính ngay trên máy theo đúng quy tắc máy chủ (400 trường hợp thử khớp 100%); gửi đặt xe máy chủ vẫn kiểm tra lại.
+- Ghi vẫn qua Apps Script; ghi xong gọi ngầm dx_fs_sync. Xe gửi vị trí → bản đồ điều phối cập nhật tối đa 1 lần/phút. Hâm nóng 10 phút. Sheet ẩn DX_FsHash.
+- Công tắc FS_DAT_XE; menu "Đưa đặt xe lên Firestore (bật FS_DAT_XE)". firestore.rules v2.17.0 (dxc, dxu). tocdo.html đo thêm Đặt xe.
+
 ## v2.16.0 · 11/12/2026 – Giao việc, Điều hành giao việc đọc từ Firestore
 - Apps Script lập sẵn ảnh chụp đúng như kết quả API cho từng cán bộ: gvu/cb_<ID> (danh sách gv_load, việc hôm nay gv_homnay, dashboard mặc định gv_dash) và gvd/cb_<ID>_<MÃ> (chi tiết gv_get; trừ việc mật). Máy mở màn hình đọc thẳng Firestore.
 - Ghi (giao, nhận, tiến độ, báo cáo, duyệt, trao đổi, đính kèm…) vẫn qua Apps Script như cũ; ghi xong máy gọi ngầm gv_fs_sync lập lại ảnh chụp của người liên quan (người khác thấy cập nhật tức thì). Trong lúc chờ đồng bộ máy đọc Apps Script.

@@ -3197,7 +3197,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.16.0 · 11/12/2026';
+const APP_VERSION='2.17.0 · 14/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -5690,7 +5690,7 @@ const DX={d:null,so:1,donKhac:false,kq:null,kqT:null,kqSeq:0,busy:false,timer:nu
 const DP={d:null,ngay:'',thang:'',timer:null,touch:0,map:null,layer:null,sel:{},kd:{},thay:{},doi:{},busy:false};
 const TX={d:null,timer:null,auto:false};
 const TR={ma:null,watch:null,buf:[],last:null,lastFix:0,km:0,localKm:0,timer:null,wake:null,err:'',nhac:false,flushing:false,demo:null};
-const dxApi=(a,d={},ms)=>DEMO?dxDemo(a,d):api(a,{token:S?.token,...d},null,ms);
+const dxApi=(a,d={},ms)=>DEMO?dxDemo(a,d):typeof dxFsOn==='function'&&dxFsOn()?dxApiFs(a,d,ms):api(a,{token:S?.token,...d},null,ms);
 const dxHm=s=>String(s||'').slice(11,16);
 const dxDm=s=>{s=String(s||'');return s.slice(8,10)+'/'+s.slice(5,7)};
 const dxDmy=s=>{s=String(s||'');return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)};
@@ -6793,9 +6793,10 @@ function fbListen(){
   const m=FB.m,uid=S.fs.uid;FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];
   if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
   if(S.fs.gv&&typeof gvFsListen==='function')FB.unsub.push(gvFsListen());
+  if(S.fs.dx&&typeof dxFsListen==='function')FB.unsub.push(dxFsListen());
   if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
 }
-async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(typeof gvFsReset==='function')gvFsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(typeof gvFsReset==='function')gvFsReset();if(typeof dxFsReset==='function')dxFsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
 /** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
 function npTinh(d,uid){
   const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
@@ -7398,6 +7399,106 @@ async function gvApiFs(a,d,ms){
       if(s&&s.exists()){const x=JSON.parse(s.data().j);x.now=gvNowStr();return x}
     }
   }catch(e){console.warn('Giao việc Firestore → Apps Script:',e&&e.message||e)}
+  return sv();
+}
+
+/* Kiểm tra còn xe ngay trên máy (cùng quy tắc với dxValidate_/dxKetQua_ của Apps Script; máy chủ vẫn kiểm tra lại khi gửi) */
+const DXK={
+  ms:s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])-7*3600e3:NaN},
+  str:ms=>new Date(ms+7*3600e3).toISOString().slice(0,16).replace('T',' '),
+  add:(ymd,k)=>{const [y,m,d]=ymd.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+k)).toISOString().slice(0,10)},
+  hm:s=>String(s||'').slice(11,16),dm:s=>String(s||'').slice(8,10)+'/'+String(s||'').slice(5,7),
+  dmy:y=>y?y.slice(8,10)+'/'+y.slice(5,7)+'/'+y.slice(0,4):'',
+  khi:x=>DXK.dm(x.di)+' '+DXK.hm(x.di)+' – '+(x.ve.slice(0,10)!==x.di.slice(0,10)?DXK.dm(x.ve)+' ':'')+DXK.hm(x.ve),
+  ymd(d){const s=String(d||'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),y,mo,da;
+    if(m){y=+m[1];mo=+m[2];da=+m[3]}else{m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);if(!m)return'';da=+m[1];mo=+m[2];y=+m[3]}
+    const t=new Date(Date.UTC(y,mo-1,da));if(t.getUTCFullYear()!==y||t.getUTCMonth()!==mo-1||t.getUTCDate()!==da||y<1990||y>2100)return'';
+    return y+'-'+String(mo).padStart(2,'0')+'-'+String(da).padStart(2,'0')},
+  hhmm(v){const m=String(v||'').trim().match(/^(\d{1,2})[:h.](\d{2})/);if(!m||+m[1]>23||+m[2]>59)return'';return String(+m[1]).padStart(2,'0')+':'+m[2]},
+  ACT:['Chờ điều phối','Đã điều phối','Tài xế đã nhận','Đang chạy'],
+  end:(x,now)=>x.tt==='Đang chạy'&&now>x.ve?now:x.ve,
+  ov(a1,a2,b1,b2,buf){const g=(buf||0)*60e3;return DXK.ms(a1)<DXK.ms(b2)+g&&DXK.ms(b1)<DXK.ms(a2)+g},
+  khaThi(act,k,di,ve,n,now){
+    const ov=act.filter(x=>DXK.ACT.includes(x.tt)&&DXK.ov(di,ve,x.di,DXK.end(x,now),k.demPhut)),taken=new Set(ov.filter(x=>x.maXe).map(x=>x.maXe));
+    const free=k.xe.filter(c=>!taken.has(c.ma)),need=ov.filter(x=>!x.maXe).map(x=>x.soNguoi).concat([n]),match={};
+    const tryK=(i,seen)=>{for(const c of free){if(c.khach<need[i]||seen[c.ma])continue;seen[c.ma]=1;if(match[c.ma]===undefined||tryK(match[c.ma],seen)){match[c.ma]=i;return true}}return false};
+    for(let i=need.length-1;i>=0;i--)if(!tryK(i,{}))return{ok:false,ov,free};
+    return{ok:true,ov,free,xe:k.xe.find(c=>match[c.ma]===need.length-1)}},
+  somNhat(act,k,di,ve,n,now){const dur=DXK.ms(ve)-DXK.ms(di);let t=Math.ceil(DXK.ms(di)/9e5)*9e5;
+    for(let i=0;i<288;i++){t+=9e5;const s=DXK.str(t),hm=s.slice(11);if(hm<k.gioTu||hm>k.gioDen)continue;const r=DXK.khaThi(act,k,s,DXK.str(t+dur),n,now);if(r.ok)return{di:s,ve:DXK.str(t+dur),xe:r.xe}}return null},
+  /** b: giá trị form; c: dxc/chung; u: phần riêng (load, h); now: 'yyyy-MM-dd HH:mm' giờ VN. Trả null nếu không tự kiểm tra được (máy chủ làm) */
+  kiemTra(b,c,u,now,tNow){
+    const k=c.k,ld=u.load,uuTien=!!ld.uuTien,T=tNow||Date.now();
+    const ngDi=DXK.ymd(b.ngayDi),ngVe=DXK.ymd(b.ngayVe)||ngDi,gDi=DXK.hhmm(b.gioDi),gVe=DXK.hhmm(b.gioVe),n=parseInt(b.soNguoi,10);
+    const E=m=>({error:'invalid',message:m});
+    if(!ngDi||!gDi)return E('Chọn ngày và giờ đi.');if(!gVe)return E('Chọn giờ về dự kiến.');
+    const di=ngDi+' '+gDi,ve=ngVe+' '+gVe;
+    if(ve<=di)return E('Giờ về dự kiến phải sau giờ đi.');
+    if(DXK.ms(di)<T-30*60e3)return E('Giờ đi đã qua.');
+    if(ngDi>DXK.add(now.slice(0,10),k.datTruocNgay))return E('Chỉ đặt trước tối đa '+k.datTruocNgay+' ngày.');
+    if(k.hanDatGio>0&&!uuTien&&DXK.ms(di)-T<k.hanDatGio*3600e3)return E('Cần đặt xe trước giờ đi ít nhất '+k.hanDatGio+' giờ.');
+    if(DXK.ms(ve)-DXK.ms(di)>7*864e5)return E('Một chuyến tối đa 7 ngày.');
+    if(!(n>=1&&n<=59))return E('Nhập số người đi (không kể tài xế).');
+    const L=c.lich[di.slice(0,10)];if(!L)return null;
+    const v={di,ve,soNguoi:n},maxK=k.xe.reduce((m,x)=>Math.max(m,x.khach),0);let kq;
+    if(!k.xe.length)kq={conXe:false,msg:'Chưa có xe trong danh mục. Liên hệ Phòng TCTH.'};
+    else if(n>maxK)kq={conXe:false,msg:'Không có xe chở được '+n+' người (xe lớn nhất chở tối đa '+maxK+' người, không kể tài xế).'};
+    else{const r=DXK.khaThi(c.act,k,di,ve,n,now);
+      if(r.ok){const phu=r.free.filter(x=>x.khach>=n).map(x=>x.ten);kq={conXe:true,msg:'Còn xe phù hợp trong khung '+DXK.khi(v)+': '+phu.join(', ')+'. Yêu cầu sẽ gửi lãnh đạo Phòng TCTH điều phối.'}}
+      else{const s=DXK.somNhat(c.act,k,di,ve,n,now);kq={conXe:false,msg:'Khung '+DXK.khi(v)+' không còn xe trống cho '+n+' người.'+
+        (s?' Xe rảnh sớm nhất từ '+DXK.hm(s.di)+(s.di.slice(0,10)!==di.slice(0,10)?' ngày '+DXK.dmy(s.di.slice(0,10)):'')+' ('+s.xe.ten+').':''),somNhat:s?{di:s.di,ve:s.ve}:null}}}
+    if(!kq.conXe&&uuTien)kq.msg+=' Yêu cầu của '+ld.me.vt+' vẫn gửi KHẨN để Phòng TCTH sắp xếp.';
+    return Object.assign({ok:true,uuTien,lich:DXK.lichToi(L,u.h)},kq)},
+  /** Lịch chung → đánh dấu chuyến của tôi, bỏ mã ẩn danh */
+  lichToi(L,h){const f=b=>{const o=Object.assign({},b,{cuaToi:b.u===h});delete o.u;return o};
+    return Object.assign({},L,{xe:L.xe.map(x=>Object.assign({},x,{bars:x.bars.map(f)})),cho:L.cho.map(f)})}
+};
+
+/* =====================================================================
+   v2.17.0 – ĐẶT XE, ĐIỀU PHỐI, CHUYẾN XE ĐỌC TỪ FIRESTORE
+   dxc/chung: trạng thái xe, lịch xe từng ngày, chuyến hiệu lực rút gọn (máy tự kiểm tra còn xe)
+   dxu/cb_<ID>: chuyến của tôi, màn hình điều phối/theo dõi, chuyến của tài xế.
+   Ghi vẫn qua Apps Script; ghi xong gọi ngầm dx_fs_sync, trong lúc chờ đọc Apps Script.
+   ===================================================================== */
+const DXF={on:false,c:null,u:null,atC:0,atU:0,cho:0,wait:[],t:0};
+const DX_GHI=['dx_dat','dx_huy','dx_dieuphoi','dx_khongduyet','dx_thay','dx_tx','dx_tx_dongy'];
+const dxFsOn=()=>!DEMO&&FB.st==='on'&&!!(S&&S.fs&&S.fs.dx);
+function dxFsListen(){
+  const m=FB.m;DXF.on=true;const xong=()=>{if(DXF.atC&&DXF.atU)DXF.wait.splice(0).forEach(f=>f())};
+  const loi=e=>{console.warn('dx',e.code);DXF.on=false;DXF.wait.splice(0).forEach(f=>f())};
+  const nghe=(ref,k,at)=>m.onSnapshot(ref,s=>{const d=s.exists()?s.data():null;try{DXF[k]=d&&d.j?JSON.parse(d.j):null}catch(e){DXF[k]=null}DXF[at]=Date.now();xong();if(!s.metadata.fromCache)dxFsDoi()},loi);
+  const a=nghe(m.doc(FB.db,'dxc','chung'),'c','atC'),b=nghe(m.doc(FB.db,'dxu',S.fs.uid),'u','atU');
+  return()=>{try{a()}catch(e){}try{b()}catch(e){}};
+}
+function dxFsReset(){DXF.on=false;DXF.c=DXF.u=null;DXF.atC=DXF.atU=0;DXF.cho=0}
+/** Dữ liệu đổi (đặt mới, điều phối, xe chạy…) → vẽ lại màn hình đang mở */
+function dxFsDoi(){
+  if(Date.now()<DXF.cho)return;clearTimeout(DXF.t);
+  DXF.t=setTimeout(()=>{
+    if(!$('#v-dat-xe').hidden&&!DX.busy)dxLoad(true);
+    if(!$('#v-dieu-phoi-xe').hidden&&!DP.busy&&Date.now()-DP.touch>90e3)dpLoad(true);
+    if(!$('#v-chuyen-xe').hidden&&$('#dxDrive').hidden)txLoad(true);
+  },300);
+}
+async function dxFsSau(){
+  DXF.cho=Date.now()+60000;
+  for(let i=0;i<4;i++){const r=await api('dx_fs_sync',{token:S?.token},null,60000).catch(()=>null);if(r&&r.ok&&r.r&&!r.r.busy)break;await sleep(8000)}
+  DXF.cho=0;
+}
+async function dxApiFs(a,d,ms){
+  const sv=()=>api(a,{token:S?.token,...d},null,ms);
+  if(DX_GHI.includes(a)){const r=await sv();if(r&&r.ok)dxFsSau();return r}
+  if(Date.now()<DXF.cho||!DXF.on||!['dx_load','dx_kiemtra','dx_dp_load','dx_tx_load'].includes(a))return sv();
+  try{
+    if(!(DXF.atC&&DXF.atU))await Promise.race([new Promise(r=>DXF.wait.push(r)),sleep(2500)]);
+    const c=DXF.c,u=DXF.u,now=gvNowStr(),today=now.slice(0,10);if(!c||!u)return sv();
+    if(a==='dx_load'&&u.load&&u.load.today===today){const ng=d.ngay||today,L=c.lich[ng];
+      if(L)return Object.assign({},u.load,{now,ngay:ng,xe:c.xe,lich:DXK.lichToi(L,u.h)});}
+    if(a==='dx_kiemtra'&&u.load){const r=DXK.kiemTra(d,c,u,now);if(r)return r}
+    if(a==='dx_dp_load'&&u.dp&&u.dp.today===today){const ng=d.ngay||today,th=d.thang||u.dp.thang;
+      if(th===u.dp.thang&&u.dp.lichCt[ng]){const o=Object.assign({},u.dp,{now,ngay:ng,lich:u.dp.lichCt[ng]});delete o.lichCt;return o}}
+    if(a==='dx_tx_load'&&u.tx&&u.tx.today===today)return Object.assign({},u.tx,{now});
+  }catch(e){console.warn('Đặt xe Firestore → Apps Script:',e&&e.message||e)}
   return sv();
 }
 
