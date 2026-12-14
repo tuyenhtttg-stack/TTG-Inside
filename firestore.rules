@@ -1,5 +1,5 @@
 rules_version = '2';
-// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.17.0
+// Không Gian Số Nội Bộ – quy tắc bảo mật Firestore v2.18.0
 // Vé Firebase do Apps Script cấp: uid = cb_<ID cán bộ>; token.sct = quyền sổ công tác
 //   g: được ghi sổ · p: mã phòng của mình · s: mã các phòng được xem · t: mã các phòng được từ chối · f: toàn quyền
 service cloud.firestore {
@@ -30,6 +30,10 @@ service cloud.firestore {
     }
     match /dxu/{uid} {
       allow get: if canBo() && request.auth.uid == uid;
+    }
+    // Thẻ ATM, ủy quyền, chi phí, bản tin (v2.18.0): ảnh chụp riêng từng cán bộ, chỉ chính chủ đọc; máy không ghi
+    match /sn/{id} {
+      allow get: if canBo() && id.matches(request.auth.uid + '_(ta|uq|cp|bt)');
     }
     // Phiên đăng nhập nhanh trong ngày (v2.15.0): chỉ chính chủ đọc
     match /ss/{uid} {

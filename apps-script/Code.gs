@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.17.0 · 14/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.18.0 · 14/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -95,6 +95,7 @@ function onOpen() {
     .addItem('Đồng bộ sổ công tác Firestore → Sheet ngay', 'dongBoSctNgay')
     .addItem('Đưa giao việc lên Firestore (bật FS_GIAO_VIEC)', 'caiDatGvFirestore')
     .addItem('Đưa đặt xe lên Firestore (bật FS_DAT_XE)', 'caiDatDxFirestore')
+    .addItem('Đưa thẻ ATM, ủy quyền, chi phí, bản tin lên Firestore', 'caiDatSnFirestore')
     .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
     .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
     .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
@@ -459,6 +460,7 @@ function route_(body) {
       case 'dx_tx':      return apiDxTx_(body);
       case 'dx_vitri':   return dxFsViTri_(apiDxViTri_(body));
       case 'dx_fs_sync': return apiDxFsSync_(body);
+      case 'sn_sync':    return apiSnSync_(body);
       case 'hd_cfg':     return apiHdCfg_(body);
       case 'hd_log':     return apiHdLog_(body);
       case 'gv_load':    return apiGvLoad_(body);
@@ -997,7 +999,8 @@ function kiemTraChiPhi_(cp) {
 }
 
 /* ---------- Cấu hình (bộ nhớ đệm 60 giây) ---------- */
-function cpFile_() {
+function cpFile_() { return snMemo_('cpf', cpFile0_); }
+function cpFile0_() {
   const id = PropertiesService.getScriptProperties().getProperty('CP_SHEET_ID');
   if (!id) throw new Error('cp_not_setup');
   return SpreadsheetApp.openById(id);
@@ -1034,7 +1037,8 @@ function cpMonths_(cfg) {
   return day <= cfg.ngayThangTruoc ? [cur, prev] : [cur];
 }
 /** Đọc nhật ký → mảng đối tượng */
-function cpRows_(cp) {
+function cpRows_(cp) { return SN_MEMO ? JSON.parse(JSON.stringify(snMemo_('cpr', () => cpRows0_(cp)))) : cpRows0_(cp); }
+function cpRows0_(cp) {
   const sh = cp.getSheetByName(CP_SH.NK), n = sh.getLastRow() - 1; if (n < 1) return [];
   const fd = (d, f) => d instanceof Date ? Utilities.formatDate(d, TZ, f) : String(d || '');
   return sh.getRange(2, 1, n, CP_NK_HEAD.length).getValues().map((r, i) => ({
@@ -1806,7 +1810,8 @@ function taSheet_(n) {
   return sh;
 }
 /** Đọc thẻ trong phạm vi (có khóa ghi để bổ sung dòng mới an toàn) */
-function taCards_(cfg, pbs) {
+function taCards_(cfg, pbs) { return SN_MEMO ? JSON.parse(JSON.stringify(snMemo_('ta|' + pbs.join(','), () => taCards0_(cfg, pbs)))) : taCards0_(cfg, pbs); }
+function taCards0_(cfg, pbs) {
   const lock = LockService.getScriptLock(); let locked = false;
   try { lock.waitLock(8000); locked = true; } catch (e) {}
   try {
@@ -2371,7 +2376,8 @@ function uqKiemTra_(cfg) {
 }
 
 /* ---------- Cấu hình (bộ nhớ đệm 60 giây) ---------- */
-function uqFile_() {
+function uqFile_() { return snMemo_('uqf', uqFile0_); }
+function uqFile0_() {
   const id = PropertiesService.getScriptProperties().getProperty('UQ_SHEET_ID');
   if (!id) throw new Error('uq_not_setup');
   return SpreadsheetApp.openById(id);
@@ -2441,7 +2447,8 @@ function uqCongMotNam_(ymd) {
 
 /* ---------- Đọc sổ ---------- */
 function uqSheet_() { const sh = uqFile_().getSheetByName(UQ_SH.SO); if (!sh) throw new Error('uq_not_setup'); return sh; }
-function uqRows_(sh, today) {
+function uqRows_(sh, today) { return SN_MEMO ? JSON.parse(JSON.stringify(snMemo_('uqr|' + today, () => uqRows0_(sh, today)))) : uqRows0_(sh, today); }
+function uqRows0_(sh, today) {
   const last = sh.getLastRow(); if (last < 2) return [];
   const v = sh.getRange(2, 1, last - 1, UQ_NCOL).getValues(), s = x => String(x == null ? '' : x).trim();
   const ts = x => x instanceof Date ? Utilities.formatDate(x, TZ, 'dd/MM/yyyy HH:mm') : s(x);
@@ -5988,6 +5995,7 @@ function hamNong(force) {
   run('đăng nhập nhanh', () => fsSsSync_());
   run('giao việc', () => gvFsAuto_());
   run('đặt xe', () => dxFsAuto_());
+  run('thẻ ATM, ủy quyền, chi phí, bản tin', () => snAuto_());
   run('thiệp', () => { c.remove('thiep_cfg'); thiepConfig_(); });
   return 'làm mới ' + ok.length + ' nhóm trong ' + ((Date.now() - t0) / 1000).toFixed(1) + ' giây';
 }
@@ -6430,7 +6438,8 @@ function fsCfg_() {
   const kv = {}; FS_CFG_BAN_DAU.forEach(r => kv[r[0]] = r[1]);
   try { const sh = ss_().getSheetByName(HT_SH); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().forEach(r => { const k = String(r[0]).trim(); if (/^FS_/.test(k)) kv[k] = String(r[1]).trim(); }); } catch (e) {}
   const co = !!PropertiesService.getScriptProperties().getProperty('FIREBASE_SA'), on = co && kv.FS_BAT === '1';
-  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0', gv: on && kv.FS_GIAO_VIEC === '1', dx: on && kv.FS_DAT_XE === '1' };
+  const cfg = { on, tb: on && kv.FS_THONG_BAO === '1', np: on && kv.FS_NGHI_PHEP === '1', sct: on && kv.FS_SCT === '1', dn: on && kv.FS_DANG_NHAP !== '0', gv: on && kv.FS_GIAO_VIEC === '1', dx: on && kv.FS_DAT_XE === '1',
+    sn: { ta: on && kv.FS_THE_ATM === '1', uq: on && kv.FS_UY_QUYEN === '1', cp: on && kv.FS_CHI_PHI === '1', bt: on && kv.FS_BAN_TIN === '1' } };
   try { c.put('fs_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
   return cfg;
 }
@@ -6514,6 +6523,7 @@ function fsSession2_(u) {
   const s = fsSession_(u); if (!s.on) return s;
   try { s.gv = fsCfg_().gv && userApps_(u).includes(GV_APP); } catch (e) { s.gv = false; }
   try { s.dx = fsCfg_().dx && userApps_(u).some(a => [DX_APP, DX_APP_DP, DX_APP_TX].includes(a)); } catch (e) { s.dx = false; }
+  try { const ap = userApps_(u); s.sn = snOn_().filter(m => SN_MODS[m].apps.some(a => ap.includes(a))); } catch (e) { s.sn = []; }
   const c = fbClaims_(u); s.ch = c.ch; s.kk = c.kk;
   let sct = false; try { sct = fsCfg_().sct; } catch (e) {}
   if (sct) Object.assign(s, { sct: true, ten: u.hoTen, pb: u.pb, pbm: c.sct.p, ctp: c.sct.c, cl: { s: c.sct.s, t: c.sct.t, f: c.sct.f } });
@@ -7390,4 +7400,78 @@ function caiDatDxFirestore() {
   const r = dxFsSync_('cài đặt');
   ui.alert('Đặt xe đã lên Firestore', r.ok ? 'Đã ghi ' + r.ghi + ' bản ghi (' + Math.round(r.ms / 1000) + ' giây) và bật FS_DAT_XE = 1.\n\n' +
     'Hệ thống tự cập nhật sau mỗi thao tác, khi xe gửi vị trí (tối đa 1 lần/phút) và mỗi 10 phút. Muốn quay về cách cũ: đặt FS_DAT_XE = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
+}
+
+/* =====================================================================
+   PHẦN 26 – THẺ ATM, ỦY QUYỀN, CHI PHÍ, BẢN TIN ĐỌC TỪ FIRESTORE (v2.18.0)
+   Cùng kiểu Giao việc / Đặt xe: ghi vẫn qua Apps Script; Apps Script lập sẵn kết quả các màn hình đọc
+   cho từng cán bộ:  sn/cb_<ID>_<ứng dụng> = {j: JSON {ngay, v: {<màn hình>: kết quả API}}}
+     ta – Thẻ ATM máy thu: sổ thẻ (ta_load so), thẻ đã hủy (huy), báo cáo (bc)
+     uq – Giấy ủy quyền: đang theo dõi, đã thay thế
+     cp – Chi phí: nhật ký tháng này (cp_load), báo cáo tháng này (cp_report)
+     bt – Bản tin sáng: danh sách + bản tin mới nhất (bt_list)
+   Đồng bộ: sau mỗi lần ghi (máy gọi ngầm sn_sync), hâm nóng 10 phút (sổ thẻ còn nhập qua Google Form),
+   đầu ngày (trạng thái theo ngày). Chỉ ghi bản đổi (sheet ẩn FS_SnHash ở file phân quyền).
+   ===================================================================== */
+const SN_MODS = {
+  ta: { sw: 'FS_THE_ATM', ten: 'Thẻ ATM máy thu', apps: [TA_APP, TA_APP_BC], views: [['so', b => apiTaLoad_(Object.assign(b, { view: 'so' }))], ['huy', b => apiTaLoad_(Object.assign(b, { view: 'huy' }))], ['bc', b => apiTaLoad_(Object.assign(b, { view: 'bc' }))]] },
+  uq: { sw: 'FS_UY_QUYEN', ten: 'Giấy ủy quyền', apps: [UQ_APP], views: [['theodoi', b => apiUqLoad_(Object.assign(b, { view: 'theodoi' }))], ['dathay', b => apiUqLoad_(Object.assign(b, { view: 'dathay' }))]] },
+  cp: { sw: 'FS_CHI_PHI', ten: 'Chi phí', apps: [CP_APP, CP_APP_BC], views: [['load', b => apiCpLoad_(b)], ['bc', b => apiCpReport_(b)]] },
+  bt: { sw: 'FS_BAN_TIN', ten: 'Bản tin sáng', apps: [BT_APP], views: [['list', b => apiBtList_(b)]] }
+};
+const SN_FSH = 'FS_SnHash';
+var SN_MEMO = null;
+/** Bộ nhớ trong 1 lượt đồng bộ: mỗi nguồn dữ liệu chỉ đọc 1 lần cho mọi cán bộ */
+function snMemo_(k, f) { if (!SN_MEMO) return f(); if (!(k in SN_MEMO)) SN_MEMO[k] = f(); return SN_MEMO[k]; }
+function snOn_() { const c = fsCfg_(); return c.on ? Object.keys(SN_MODS).filter(m => c.sn && c.sn[m]) : []; }
+function snSync_(mods, lyDo) {
+  const on = snOn_(); mods = (mods && mods.length ? mods : on).filter(m => on.includes(m)); if (!mods.length) return { skip: true };
+  const lock = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { busy: true };
+  const t0 = Date.now(), kq = {};
+  try {
+    SN_MEMO = {};
+    let hs = ss_().getSheetByName(SN_FSH);
+    if (!hs) { hs = ss_().insertSheet(SN_FSH); hs.getRange(1, 1, 1, 2).setValues([['Khóa Firestore (hệ thống tự ghi, không sửa)', 'Hash']]); try { hs.hideSheet(); } catch (e) {} }
+    const H = gvFsHashRead_(hs), H2 = Object.assign({}, H), docs = [], ngay = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    const users = Object.values(loadData_().users).filter(u => u.tt === TT.ON && u.hoTen);
+    mods.forEach(m => {
+      const M = SN_MODS[m], seen = {}; let n = 0;
+      users.forEach(u => {
+        const apps = userApps_(u); if (!M.apps.some(a => apps.includes(a))) return;
+        const tok = makeToken_(u.id), v = {};
+        M.views.forEach(([k, f]) => { try { const r = f({ token: tok }); if (r && r.ok) v[k] = r; } catch (e) { console.error('sn ' + m + '/' + k + ' ' + u.id, e); } });
+        if (!Object.keys(v).length) return;
+        const path = 'sn/cb_' + u.id + '_' + m, o = { ngay, v }, js = JSON.stringify(o);
+        if (js.length > 900000) return;
+        seen[path] = 1; const h = gvFsHash_(o); H2[path] = h; if (H[path] !== h) { docs.push({ path, data: { j: js, v: Date.now() } }); n++; }
+      });
+      Object.keys(H).forEach(k => { if (k.endsWith('_' + m) && k.startsWith('sn/') && !seen[k]) { docs.push({ path: k, del: true }); delete H2[k]; } });
+      kq[m] = n;
+    });
+    gvFsWrite_(docs); gvFsHashWrite_(hs, H2);
+    return { ok: true, lyDo: lyDo || '', ghi: kq, xoa: docs.filter(d => d.del).length, ms: Date.now() - t0 };
+  } finally { SN_MEMO = null; lock.releaseLock(); }
+}
+function snAuto_() { const r = snSync_(null, 'hâm nóng'); return r.ok ? JSON.stringify(r.ghi) + ' (' + r.ms + ' ms)' : JSON.stringify(r); }
+/** Máy vừa ghi (nhập thẻ, trả thẻ, nhập giấy ủy quyền, nhập chi phí…) → lập lại ứng dụng đó */
+function apiSnSync_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  const m = String(b.mod || ''); if (!SN_MODS[m]) return { error: 'invalid' };
+  try { return { ok: true, r: snSync_([m], 'máy') }; } catch (e) { return { error: 'fs', message: e.message }; }
+}
+/** Menu: bật cả 4 ứng dụng trên Firestore */
+function caiDatSnFirestore() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Đưa thẻ ATM, ủy quyền, chi phí, bản tin lên Firestore',
+    'Lập sẵn trên Firestore các màn hình: sổ thẻ ATM máy thu (có họ tên in trên thẻ và số thẻ đã che xxxx), giấy ủy quyền (tên doanh nghiệp, người ủy quyền), nhật ký và báo cáo chi phí tháng này, bản tin sáng; mỗi cán bộ chỉ đọc được phần của mình đúng như phân quyền hiện nay.\n' +
+    'Bật FS_THE_ATM, FS_UY_QUYEN, FS_CHI_PHI, FS_BAN_TIN = 1 (muốn giữ ứng dụng nào ở cách cũ thì đặt dòng đó = 0 sau khi chạy). Tiếp tục?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  try { fbAccess_(); } catch (e) { ui.alert('Chưa sẵn sàng', e.message, ui.ButtonSet.OK); return; }
+  const sh = ss_().getSheetByName(HT_SH), v = sh.getDataRange().getValues();
+  Object.keys(SN_MODS).forEach(m => { const M = SN_MODS[m], i = v.findIndex(r => String(r[0]).trim() === M.sw);
+    if (i >= 0) sh.getRange(i + 1, 2).setValue('1'); else sh.appendRow([M.sw, '1', M.ten + ' đọc từ Firestore (1) hoặc qua Apps Script như trước (0)']); });
+  CacheService.getScriptCache().remove('fs_cfg');
+  const r = snSync_(null, 'cài đặt');
+  ui.alert('Đã đưa lên Firestore', r.ok ? 'Số cán bộ được lập: thẻ ATM ' + (r.ghi.ta || 0) + ', ủy quyền ' + (r.ghi.uq || 0) + ', chi phí ' + (r.ghi.cp || 0) + ', bản tin ' + (r.ghi.bt || 0) +
+    ' (' + Math.round(r.ms / 1000) + ' giây).\n\nHệ thống tự cập nhật sau mỗi thao tác và mỗi 10 phút. Muốn quay về cách cũ cho ứng dụng nào: đặt dòng FS_… tương ứng = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
 }

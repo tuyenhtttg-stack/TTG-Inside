@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.18.0 · 14/12/2026 – Thẻ ATM, Ủy quyền, Chi phí, Bản tin đọc từ Firestore (đợt cuối)
+- sn/cb_<ID>_<ta|uq|cp|bt> = {ngay, v}: sổ thẻ / thẻ đã hủy / báo cáo thẻ; giấy ủy quyền đang theo dõi / đã thay thế; nhật ký + báo cáo chi phí tháng này; bản tin sáng (danh sách + mới nhất). Đúng như kết quả API, mỗi cán bộ chỉ đọc phần của mình.
+- Chặn chung trong api(): màn hình đọc lấy Firestore (đúng ngày), tháng khác/PDF/AI/tải file → Apps Script. Ghi (nhập, trả, hủy thẻ, lập/rút lô; nhập, thay, từ chối giấy ủy quyền; nhập, hủy chi phí) → Apps Script rồi gọi ngầm sn_sync.
+- Hâm nóng 10 phút (sổ thẻ còn nhập qua Google Form), chỉ ghi bản đổi (sheet ẩn FS_SnHash ở file phân quyền).
+- Công tắc FS_THE_ATM, FS_UY_QUYEN, FS_CHI_PHI, FS_BAN_TIN; menu "Đưa thẻ ATM, ủy quyền, chi phí, bản tin lên Firestore". firestore.rules v2.18.0 (sn). tocdo.html đo thêm 4 ứng dụng.
+
 ## v2.17.0 · 14/12/2026 – Đặt xe, Điều phối, Chuyến xe đọc từ Firestore
 - dxc/chung (mọi cán bộ): trạng thái xe, lịch xe 32 ngày (không tên/ID người đặt – mã ẩn danh để tô "lịch của anh"), chuyến hiệu lực rút gọn. dxu/cb_<ID>: dx_load (chuyến của tôi), dx_dp_load + lịch 7 ngày có tên (điều phối/theo dõi), dx_tx_load (tài xế).
 - Kiểm tra còn xe khi đặt (dx_kiemtra) tính ngay trên máy theo đúng quy tắc máy chủ (400 trường hợp thử khớp 100%); gửi đặt xe máy chủ vẫn kiểm tra lại.

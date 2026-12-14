@@ -3197,7 +3197,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.17.0 · 14/12/2026';
+const APP_VERSION='2.18.0 · 14/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -3359,6 +3359,7 @@ async function apiCore(action,data,signal,ms){
   return r;
 }
 async function api(action,data={},signal,ms){
+  if(typeof snApiHit==='function'&&snApiHit(action))return snApi(action,data,signal,ms);
   if(!API_SWR.test(action)||!S||DEMO)return apiCore(action,data,signal,ms);
   const k='swr.'+action+'.'+String(S.token||'').split('.')[0]+'.'+JSON.stringify({...data,token:0});
   let c=null;try{c=JSON.parse(store.get(k)||'null')}catch(e){}
@@ -6794,9 +6795,10 @@ function fbListen(){
   if(S.fs.np)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'cong','np'),s=>{FB.npd=s.data()||null;npTuFs();if(!$('#v-nghi-phep').hidden&&!s.metadata.hasPendingWrites)npOpen()},e=>console.warn('np',e.code)));
   if(S.fs.gv&&typeof gvFsListen==='function')FB.unsub.push(gvFsListen());
   if(S.fs.dx&&typeof dxFsListen==='function')FB.unsub.push(dxFsListen());
+  if(Array.isArray(S.fs.sn)&&S.fs.sn.length&&typeof snListen==='function')FB.unsub.push(snListen());
   if(S.fs.tb)FB.unsub.push(m.onSnapshot(m.doc(FB.db,'tbv',uid),s=>{const v=s.data()?.v||0;if(v&&v!==FB.tbv){const dau=!FB.tbv;FB.tbv=v;if(!dau||!NT.v)ntPoll()}},e=>{console.warn('tbv',e.code);FB.st='err'}));
 }
-async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(typeof gvFsReset==='function')gvFsReset();if(typeof dxFsReset==='function')dxFsReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
+async function fbStop(dangXuat=true){if(typeof sfsReset==='function')sfsReset();if(typeof gvFsReset==='function')gvFsReset();if(typeof dxFsReset==='function')dxFsReset();if(typeof snReset==='function')snReset();if(dangXuat)store.set('fb.uid','');FB.unsub.forEach(f=>{try{f()}catch(e){}});FB.unsub=[];FB.npd=null;FB.tbv=0;if(dangXuat)try{if(FB.auth&&FB.m)await FB.m.signOut(FB.auth)}catch(e){}FB.st='off'}
 /** Tính thông báo nghỉ điện toán ngay trên máy từ cong/np (cùng quy tắc với máy chủ) */
 function npTinh(d,uid){
   const me=String(uid||'').replace(/^cb_/,'');if(!d||!(d.dt||[]).length||d.dt.some(x=>x.id===me))return[];
@@ -7500,6 +7502,43 @@ async function dxApiFs(a,d,ms){
     if(a==='dx_tx_load'&&u.tx&&u.tx.today===today)return Object.assign({},u.tx,{now});
   }catch(e){console.warn('Đặt xe Firestore → Apps Script:',e&&e.message||e)}
   return sv();
+}
+
+
+/* =====================================================================
+   v2.18.0 – THẺ ATM, ỦY QUYỀN, CHI PHÍ, BẢN TIN ĐỌC TỪ FIRESTORE
+   sn/cb_<ID>_<ta|uq|cp|bt> = {ngay, v:{<màn hình>: kết quả API}} do Apps Script lập sẵn.
+   Chặn ngay trong api(): màn hình đọc lấy từ Firestore (đúng ngày), ghi vẫn qua Apps Script rồi gọi ngầm sn_sync.
+   ===================================================================== */
+const SN_ACT={ta_load:'ta',ta_add:'ta',ta_cancel:'ta',ta_return:'ta',ta_undo:'ta',ta_lap_lo:'ta',ta_rut_lo:'ta',
+  uq_load:'uq',uq_add:'uq',uq_reject:'uq',uq_replace:'uq',cp_load:'cp',cp_report:'cp',cp_add:'cp',cp_cancel:'cp',bt_list:'bt'};
+const SN_DOC={ta_load:1,uq_load:1,cp_load:1,cp_report:1,bt_list:1};
+const SNF={d:{},at:{},cho:{},wait:{}};
+function snApiHit(a){const m=SN_ACT[a];return !!m&&!DEMO&&FB.st==='on'&&!!S&&!!S.fs&&Array.isArray(S.fs.sn)&&S.fs.sn.includes(m)&&SNF.at[m]!==-1}
+function snListen(){
+  const m=FB.m,us=(S.fs.sn||[]).map(k=>{SNF.at[k]=0;SNF.wait[k]=[];
+    return m.onSnapshot(m.doc(FB.db,'sn',S.fs.uid+'_'+k),s=>{const d=s.exists()?s.data():null;try{SNF.d[k]=d&&d.j?JSON.parse(d.j):null}catch(e){SNF.d[k]=null}
+      SNF.at[k]=Date.now();(SNF.wait[k]||[]).splice(0).forEach(f=>f())},e=>{console.warn('sn',k,e.code);SNF.at[k]=-1;(SNF.wait[k]||[]).splice(0).forEach(f=>f())})});
+  return()=>us.forEach(u=>{try{u()}catch(e){}});
+}
+function snReset(){SNF.d={};SNF.at={};SNF.cho={};SNF.wait={}}
+async function snSau(m){
+  SNF.cho[m]=Date.now()+60000;
+  for(let i=0;i<4;i++){const r=await apiCore('sn_sync',{token:S?.token,mod:m},null,60000).catch(()=>null);if(r&&r.ok&&r.r&&!r.r.busy)break;await sleep(8000)}
+  SNF.cho[m]=0;
+}
+async function snApi(a,data,signal,ms){
+  const m=SN_ACT[a],sv=()=>apiCore(a,data,signal,ms);
+  if(!SN_DOC[a]){const r=await sv();if(r&&r.ok)snSau(m);return r}
+  if(Date.now()<(SNF.cho[m]||0)||data.app||data.fresh)return sv();
+  try{
+    if(!SNF.at[m])await Promise.race([new Promise(r=>(SNF.wait[m]=SNF.wait[m]||[]).push(r)),sleep(2500)]);
+    const s=SNF.d[m];if(!s||s.ngay!==gvNowStr().slice(0,10))return sv();
+    const k=a==='ta_load'?(data.view||'so'):a==='uq_load'?(data.view==='dathay'?'dathay':'theodoi'):a==='cp_load'?'load':a==='cp_report'?'bc':'list';
+    const r=s.v[k];if(!r)return sv();
+    if((a==='cp_load'||a==='cp_report')&&data.month&&data.month!==r.month)return sv();
+    return JSON.parse(JSON.stringify(r));
+  }catch(e){console.warn('Firestore → Apps Script:',e&&e.message||e);return sv()}
 }
 
 /* Xem thử (không có máy chủ): dữ liệu mẫu, tên giả trừ cán bộ điện toán do chi nhánh cung cấp */

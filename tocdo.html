@@ -46,6 +46,8 @@ async function run(){
         if(it)tests.push(['Giao việc – chi tiết','Mở 1 việc ('+it.ma+')',()=>post('gv_get',{token:s.token,ma:it.ma}),()=>get(doc(db,'gvd',uid+'_'+it.ma))]);}catch(e){}
     }
     if(s.fs&&s.fs.dx&&(s.apps||[]).includes('I015'))tests.push(['Đặt xe – tình trạng xe','Mở màn hình Đặt xe công tác',()=>post('dx_load',{token:s.token}),()=>Promise.all([get(doc(db,'dxc','chung')),get(doc(db,'dxu',uid))])]);
+    const SNT={ta:['Thẻ ATM máy thu','Mở sổ thẻ','ta_load',{view:'so'}],uq:['Giấy ủy quyền','Mở danh sách đang theo dõi','uq_load',{view:'theodoi'}],cp:['Chi phí','Mở nhật ký tháng này','cp_load',{}],bt:['Bản tin sáng','Mở bản tin mới nhất','bt_list',{}]};
+    (s.fs&&s.fs.sn||[]).forEach(m=>{const t=SNT[m];if(t)tests.push([t[0],t[1],()=>post(t[2],Object.assign({token:s.token},t[3])),()=>get(doc(db,'sn',uid+'_'+m))])});
     for(const [ten,mo,fa,ff] of tests){
       const a=[],f=[];
       for(let i=0;i<N;i++){st(ten+': lần '+(i+1)+'/'+N);let t=performance.now();const r=await fa();if(r&&r.error)throw new Error('Apps Script: '+(r.message||r.error));a.push(performance.now()-t);
