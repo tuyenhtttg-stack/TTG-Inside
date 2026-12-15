@@ -1344,6 +1344,8 @@ body:has(#v-diem-atm:not([hidden])){overflow:hidden}
 .nd-k4 button{text-align:left;font:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}.nd-k4 small{display:block;font-size:12px;color:var(--muted)}.nd-k4 b{font-size:22px;color:var(--vtb-xanh-dam)}
 .nd-k4 button[aria-pressed="true"]{border:2px solid var(--vtb-xanh-dam);padding:9px 11px}.nd-k4 .nhieu b{color:#8A6A00}.nd-k4 .moi b{color:#9B0E35}.nd-k4 .dung b{color:#1E6B3E}
 .nd-t tr.st-nhieu td{background:#FFF8C9}.nd-t tr.st-moi td{background:#FDF0F3}.nd-t td.ly{font-size:12.5px;line-height:1.45;color:#33475B}.nd-t .kp-in{min-width:130px}
+.nd-khoa{gap:8px}.nd-khoa b{color:#00406B}.nd-khoa p{margin:0}
+.nd-khoa.ok{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#E8F6EE;border:1px solid #BFE3CC;border-radius:12px;padding:10px 12px;font-size:13.5px;color:#1E6B3E}.nd-khoa.ok span{flex:1 1 320px}
 </style>
 </head>
 <body>
@@ -3284,7 +3286,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.19.0 · 15/12/2026';
+const APP_VERSION='2.19.1 · 15/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -10935,9 +10937,9 @@ function ndKiemTra(){
     out[t]={fs,soDong,canh,ngay:ngays[0]||''}});return out;
 }
 function ndTabNap(){
-  const box=$('#ndTab'),K=ndKiemTra(),ngays=[...new Set(Object.values(K).map(k=>k.ngay).filter(Boolean))];if(!ND.ngay&&ngays.length)ND.ngay=ngays.sort().pop();
+  const box=$('#ndTab'),K=ndKiemTra(),ngays=[...new Set(Object.values(K).map(k=>k.ngay).filter(Boolean))];if(!ND.ngayTay&&ngays.length)ND.ngay=ngays.sort().pop();
   const xong=ND.files.length&&ND.files.every(f=>f.x||f.err);
-  box.innerHTML=`<div class="stack"><label class="nd-drop" id="ndDrop"><input type="file" id="ndF" accept=".xlsx,.xls" multiple hidden>
+  box.innerHTML=`<div class="stack"><div id="ndKhoa"></div><label class="nd-drop" id="ndDrop"><input type="file" id="ndF" accept=".xlsx,.xls" multiple hidden>
      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
      <b>Kéo thả các file Excel tải về từ chương trình quản lý số liệu vào đây, hoặc bấm để chọn</b><small>Chọn nhiều file một lần · tự nhận loại báo cáo theo dòng tiêu đề · file đọc ngay trên máy này</small></label>
    ${ND.files.length?`<div class="card"><div class="ta-top"><h2>Kiểm tra ${ND.files.length} file</h2><button class="btn sm ghost" id="ndXoa" style="flex:none">Chọn lại</button></div>
@@ -10952,10 +10954,27 @@ function ndTabNap(){
   const fi=$('#ndF'),dr=$('#ndDrop');fi.onchange=()=>{ndThem([...fi.files]);fi.value=''};
   dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('on')});dr.addEventListener('dragleave',()=>dr.classList.remove('on'));
   dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('on');ndThem([...e.dataTransfer.files].filter(f=>/\.xlsx?$/i.test(f.name)))});
-  const x=$('#ndXoa');if(x)x.onclick=()=>{ND.files=[];ND.rows={};ND.ngay='';ND.ch=null;ndTabNap()};
-  const ng=$('#ndNgay');if(ng)ng.onchange=()=>{ND.ngay=ng.value;ND.ch=null};
+  const x=$('#ndXoa');if(x)x.onclick=()=>{ND.files=[];ND.rows={};ND.ngay='';ND.ngayTay=false;ND.ch=null;ndTabNap()};
+  const ng=$('#ndNgay');if(ng)ng.onchange=()=>{ND.ngay=ng.value;ND.ngayTay=true;ND.ch=null};
   const l=$('#ndLuu');if(l)l.onclick=ndLuu;const c=$('#ndToCh');if(c)c.onclick=()=>{ND.tab='ch';ndRender()};
+  ndKhoaVe();
 }
+/** Thẻ khóa nhóm: tạo (lần đầu), mở trên máy mới, quên trên máy này, đặt lại (Quản trị) */
+async function ndKhoaVe(){
+  let box=document.querySelector('#ndKhoa');if(!box)return;const kh=ND.info&&ND.info.khoa,k=await ndKhoa(),q=(ND.info&&ND.info.quyen)||{};box=document.querySelector('#ndKhoa');if(!box)return;const Q=s=>box.querySelector(s);
+  if(kh&&k.aes){box.innerHTML=`<div class="nd-khoa ok"><span>Khóa nhóm đã mở trên máy này – ảnh chụp tài khoản và lịch sử CIF được mã hóa, dùng chung giữa các máy. Tạo bởi ${esc(kh.ai||'')} ${esc(kh.luc||'')}.</span><button class="btn sm ghost" id="ndKQuen">Quên khóa trên máy này</button>${q.qt?'<button class="btn sm ghost" id="ndKLai">Đặt lại khóa nhóm</button>':''}</div>`;
+    Q('#ndKQuen').onclick=async()=>{if(!confirm('Xóa khóa nhóm khỏi máy này? Lần sau cần nhập lại.'))return;await ndKv('kv','khoaNhom',null);ND.khoa=null;ND.ch=null;ndKhoaVe()};
+    const lai=Q('#ndKLai');if(lai)lai.onclick=()=>{if(confirm('Đặt lại khóa nhóm sẽ XÓA toàn bộ ảnh chụp và lịch sử CIF đã mã hóa trên Drive (dữ liệu tổng hợp hằng ngày không bị ảnh hưởng). Tiếp tục?'))ndKhoaForm(true)};return}
+  if(kh){box.innerHTML=`<div class="card nd-khoa"><b>Mở khóa nhóm trên máy này (một lần)</b><p class="hint">Nhập cụm mật khẩu khóa nhóm do cán bộ tổng hợp giữ. Máy dùng khóa để giải mã ảnh chụp ngày trước và lịch sử CIF lưu trên Drive. Chưa mở khóa vẫn nạp và chuẩn hóa được (lọc theo Ngày mở TK).</p>
+    <div class="kp-g2"><input class="inp" type="password" id="ndKPw" autocomplete="off" placeholder="Khóa nhóm"><button class="btn" id="ndKOk">Mở khóa</button></div><p class="hint" id="ndKMsg"></p></div>`;
+    Q('#ndKOk').onclick=async()=>{const pw=Q('#ndKPw').value;if(!pw)return;Q('#ndKMsg').textContent='Đang kiểm tra…';try{await ndMoKhoa(pw);ND.ch=null;toast('Đã mở khóa nhóm');ndKhoaVe()}catch(e){Q('#ndKMsg').textContent=e.message}};return}
+  ndKhoaForm(false);
+}
+function ndKhoaForm(lamMoi){const box=document.querySelector('#ndKhoa');if(!box)return;const Q=s=>box.querySelector(s);
+  box.innerHTML=`<div class="card nd-khoa"><b>${lamMoi?'Đặt lại khóa nhóm':'Tạo khóa nhóm (một lần cho cả chi nhánh)'}</b><p class="hint">Khóa nhóm là cụm mật khẩu chỉ cán bộ tổng hợp và người làm thay biết (từ 12 ký tự). Ảnh chụp tài khoản và lịch sử CIF được mã hóa AES-256 trên máy trước khi lưu lên Drive; máy chủ, Google và người quản trị Drive không đọc được. <b>Quên khóa thì mất lịch sử đối chiếu</b> (nạp và chuẩn hóa vẫn chạy theo Ngày mở TK) – ghi khóa vào nơi cất giữ an toàn của phòng.</p>
+   <div class="kp-g3"><input class="inp" type="password" id="ndKPw" autocomplete="new-password" placeholder="Khóa nhóm (≥ 12 ký tự)"><input class="inp" type="password" id="ndKPw2" autocomplete="new-password" placeholder="Nhập lại khóa nhóm"><button class="btn" id="ndKTao">${lamMoi?'Đặt lại':'Tạo khóa nhóm'}</button></div><p class="hint" id="ndKMsg"></p></div>`;
+  Q('#ndKTao').onclick=async()=>{const a=Q('#ndKPw').value,b=Q('#ndKPw2').value,msg=Q('#ndKMsg');if(a.length<12){msg.textContent='Khóa nhóm cần ít nhất 12 ký tự.';return}if(a!==b){msg.textContent='Hai lần nhập không khớp.';return}
+    msg.textContent='Đang tạo khóa…';try{await ndTaoKhoa(a,lamMoi);ND.ch=null;toast('Đã tạo khóa nhóm');ndKhoaVe()}catch(e){msg.textContent=e.message}}}
 async function ndThem(fs){if(!fs.length)return;
   fs.forEach(f=>{if(!ND.files.some(x=>x.f.name===f.name&&x.f.size===f.size))ND.files.push({f})});ND.ch=null;ndTabNap();
   for(const it of ND.files){if(it.x||it.err)continue;try{it.x=await ndDocFile(it.f)}catch(e){it.err=e.message||String(e)}ndTabNap()}
@@ -10978,80 +10997,129 @@ async function ndGz(obj){const s=JSON.stringify(obj);if(typeof CompressionStream
   const cs=new Blob([s]).stream().pipeThrough(new CompressionStream('gzip')),buf=new Uint8Array(await new Response(cs).arrayBuffer());let b='';for(let i=0;i<buf.length;i+=0x8000)b+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return {gz:btoa(b)}}
 async function ndLuu(){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(ND.ngay||'')){toast('Chọn ngày số liệu');return}
-  const K=ndKiemTra(),out=$('#ndOut'),btn=$('#ndLuu');btn.disabled=true;const log=[];
+  const K=ndKiemTra(),out=$('#ndOut'),btn=$('#ndLuu');btn.disabled=true;const log={},ts=ND_THU.filter(t=>K[t]);
   const dv=new Map();['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>{if(r[3]&&!dv.has(r[3]))dv.set(r[3],r[4])}));
-  for(const t of ND_THU){if(!K[t])continue;out.innerHTML=`<p class="hint">Đang tổng hợp và gửi ${ND_LOAI[t]}…</p>`;
-    const th=ndTongHop(t,K),p=await ndGz({loai:t,ngay:ND.ngay,cot:th.cot,dl:th.dl});
+  const ve=()=>{out.innerHTML=`<ul class="kp-tl">${ts.map(t=>log[t]||`<li>${ND_LOAI[t]}: đang gửi…</li>`).join('')}${log.anh||''}</ul>`};ve();
+  // gửi song song 3 luồng
+  const gui=async t=>{const th=ndTongHop(t,K),p=await ndGz({loai:t,ngay:ND.ngay,cot:th.cot,dl:th.dl});
     const meta={phan:K[t].fs.map(f=>f.x.part),soDong:K[t].soDong,canh:K[t].canh,tenFile:K[t].fs.map(f=>f.f.name)};
-    const r=await ndApi('nd_luu',{ngay:ND.ngay,loai:t,...p,meta,dm:(t==='thpb'||t==='thcb')?ndDanhMuc(ND.rows[t],t):null,dv:(t==='tg'||t==='tv')?[...dv.entries()]:null});
-    log.push(`<li class="${r.ok?'ok':'no'}">${ND_LOAI[t]}: ${r.ok?fmtN(th.dl.length)+' dòng tổng hợp':esc(r.message||r.error||'lỗi')}</li>`)}
-  if(ND.rows.tg||ND.rows.tv){try{await ndLuuSnap()}catch(e){log.push('<li class="no">Chưa lưu được ảnh chụp tài khoản trên máy: '+esc(e.message)+'</li>')}}
-  const r=await ndApi('nd_info');if(r.ok)ND.info=r;out.innerHTML=`<ul class="kp-tl">${log.join('')}</ul>`;btn.disabled=false;toast('Đã lưu dữ liệu ngày '+dhNgayVN(ND.ngay));
+    let r;for(let i=0;i<2;i++){r=await ndApi('nd_luu',{ngay:ND.ngay,loai:t,...p,meta,dm:(t==='thpb'||t==='thcb')?ndDanhMuc(ND.rows[t],t):null,dv:(t==='tg'||t==='tv')?[...dv.entries()]:null});if(r.ok||r.error!=='busy')break;await sleep(1500)}
+    log[t]=`<li class="${r.ok?'ok':'no'}">${ND_LOAI[t]}: ${r.ok?fmtN(th.dl.length)+' dòng tổng hợp':esc(r.message||r.error||'lỗi')}</li>`;ve()};
+  const hang=ts.slice();await Promise.all([0,1,2].map(async()=>{while(hang.length)await gui(hang.shift())}));
+  if(ND.rows.tg||ND.rows.tv){log.anh='<li>Ảnh chụp tài khoản: đang lưu…</li>';ve();
+    try{const r=await ndLuuSnap();log.anh=`<li class="ok">Ảnh chụp tài khoản và lịch sử CIF: ${r.kho?'đã mã hóa, lưu lên Drive (dùng được trên mọi máy có khóa nhóm)':'chỉ lưu trên máy này (chưa mở khóa nhóm)'}</li>`}
+    catch(e){log.anh='<li class="no">Chưa lưu được ảnh chụp tài khoản: '+esc(e.message)+'</li>'}ve()}
+  const r=await ndApi('nd_info');if(r.ok)ND.info=r;btn.disabled=false;toast('Đã lưu dữ liệu ngày '+dhNgayVN(ND.ngay));
 }
 
-/* ---------- Lưu trữ trên máy (IndexedDB): ảnh chụp số tài khoản theo ngày, lịch sử CIF – đã mã hóa một chiều ---------- */
+/* ---------- Lưu trữ: ảnh chụp số tài khoản theo ngày, lịch sử CIF ----------
+   - Trên máy (IndexedDB) và, khi đã mở khóa nhóm, bản MÃ HÓA ĐẦU CUỐI trên Drive (AES-256-GCM).
+   - Khóa nhóm: cụm mật khẩu cán bộ tổng hợp giữ; máy suy ra khóa bằng PBKDF2-SHA256 (310.000 vòng) với muối của máy chủ.
+     Máy chủ chỉ giữ muối và 1 mẫu kiểm tra – không có khóa, không giải mã được.
+   - Số tài khoản, CIF trong ảnh chụp là mã băm một chiều (muối suy từ khóa nhóm), rồi cả gói được mã hóa. */
 const ndIdb=()=>ndIdb.p||(ndIdb.p=new Promise((res,rej)=>{const q=indexedDB.open('ttg-dh360',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('kv');d.createObjectStore('snap')};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}));
 async function ndKv(store,k,v){const d=await ndIdb();return new Promise((res,rej)=>{const tx=d.transaction(store,v===undefined?'readonly':'readwrite'),s=tx.objectStore(store);
   const q=v===undefined?s.get(k):v===null?s.delete(k):s.put(v,k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 async function ndKeys(store){const d=await ndIdb();return new Promise((res,rej)=>{const q=d.transaction(store).objectStore(store).getAllKeys();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
-async function ndMuoi(){let s=await ndKv('kv','muoi');if(!s){s=Array.from(crypto.getRandomValues(new Uint32Array(2)));await ndKv('kv','muoi',s)}return s}
-/** Mã hóa một chiều 53 bit có muối riêng của máy (không khôi phục được số gốc) */
+const ndB64e=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+const ndB64d=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const ND_MAU_KT='TTG-DH360-KHOA-NHOM-OK';
+/** Khóa đang dùng: {id (muối máy chủ) | 'may', aes (CryptoKey, không xuất được), muoi [2 số 32 bit]} */
+async function ndKhoa(){const kh=ND.info&&ND.info.khoa;
+  if(kh){if(ND.khoa&&ND.khoa.id===kh.salt)return ND.khoa;const k=await ndKv('kv','khoaNhom');if(k&&k.id===kh.salt)return (ND.khoa=k)}
+  let s=await ndKv('kv','muoi');if(!s){s=Array.from(crypto.getRandomValues(new Uint32Array(2)));await ndKv('kv','muoi',s)}return {id:'may',muoi:s}}
+async function ndSuyKhoa(pw,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFC')),'PBKDF2',false,['deriveBits']);
+  const b=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:ndB64d(salt),iterations:310000,hash:'SHA-256'},base,320));
+  const aes=await crypto.subtle.importKey('raw',b.slice(0,32),'AES-GCM',false,['encrypt','decrypt']);const dv=new DataView(b.buffer,32,8);
+  return {id:salt,aes,muoi:[dv.getUint32(0),dv.getUint32(4)]}}
+async function ndNen(u8,gz){if(typeof CompressionStream==='undefined')return u8;return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(gz?new CompressionStream('gzip'):new DecompressionStream('gzip'))).arrayBuffer())}
+/** Mã hóa: "TTG1" + nén? (1 byte) + iv 12 byte + bản mã AES-GCM */
+async function ndMaHoa(k,obj){const raw=new TextEncoder().encode(JSON.stringify(obj)),z=typeof CompressionStream!=='undefined',p=z?await ndNen(raw,true):raw,iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k.aes,p)),o=new Uint8Array(17+ct.length);o.set([84,84,71,49,z?1:0]);o.set(iv,5);o.set(ct,17);return ndB64e(o)}
+async function ndGiaiMa(k,b64){const u=ndB64d(b64);if(String.fromCharCode(...u.slice(0,4))!=='TTG1')throw new Error('Không phải gói mã hóa');
+  const p=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(5,17)},k.aes,u.slice(17)));return JSON.parse(new TextDecoder().decode(u[4]?await ndNen(p,false):p))}
+async function ndTaoKhoa(pw,lamMoi){const salt=ndB64e(crypto.getRandomValues(new Uint8Array(16))),k=await ndSuyKhoa(pw,salt),check=await ndMaHoa(k,{kt:ND_MAU_KT});
+  const r=await ndApi('nd_khoa_tao',{salt,check,lamMoi:!!lamMoi});if(!r.ok)throw new Error(r.message||r.error);ND.info.khoa=r.khoa;ND.info.kho=r.kho||{snaps:[],cifls:''};await ndKv('kv','khoaNhom',k);ND.khoa=k;return k}
+async function ndMoKhoa(pw){const kh=ND.info.khoa,k=await ndSuyKhoa(pw,kh.salt);let ok=false;try{ok=(await ndGiaiMa(k,kh.check)).kt===ND_MAU_KT}catch(e){}
+  if(!ok)throw new Error('Khóa nhóm không đúng');await ndKv('kv','khoaNhom',k);ND.khoa=k;return k}
+/** Mã băm một chiều 53 bit với muối (không khôi phục được số gốc) */
 function ndBam(str,m){let h1=0xdeadbeef^m[0],h2=0x41c6ce57^m[1];for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
   h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return 4294967296*(2097151&h2)+(h1>>>0)}
+const ndTruocNgay=d=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()-1);return x.toISOString().slice(0,10)};
+/** Mốc Lớp 1: ngày số liệu đã xử lý gần nhất (máy chủ) trước ngày đang làm; tài khoản mới = Ngày mở TK sau mốc */
+const ndMoc=ngay=>((ND.info&&ND.info.mocs)||[]).filter(d=>d<ngay).sort().pop()||'';
+/** Ảnh chụp ngày trước gần nhất cùng khóa: trên máy, không có thì tải bản mã hóa từ Drive */
+async function ndAnhTruoc(k,ngay,chon){
+  const loc=[];for(const key of (await ndKeys('snap')).filter(x=>x<ngay)){const s=await ndKv('snap',key);if(s&&s.k===k.id)loc.push(key)}
+  const xa=k.aes?((ND.info.kho||{}).snaps||[]).filter(x=>x<ngay):[],ds=[...new Set(loc.concat(xa))].sort();
+  const d=chon&&ds.includes(chon)?chon:ds[ds.length-1];if(!d)return {ds,ngay:'',set:null};
+  let s=loc.includes(d)?await ndKv('snap',d):null;
+  if(!s){const r=await ndApi('nd_kho_get',{ten:'snap_'+d});if(!r.ok)throw new Error(r.message||'Không tải được ảnh chụp ngày '+dhNgayVN(d));
+    const o=await ndGiaiMa(k,r.b64);s={ngay:d,tk:new Float64Array(o.tk),k:k.id,luc:Date.now(),tu:'drive'};await ndKv('snap',d,s)}
+  return {ds,ngay:d,set:new Set(s.tk)}}
+async function ndLichSuCif(k){let ls=(await ndKv('kv','cifLs'))||null;const ln=await ndKv('kv','cifLsNgay')||'',lk=await ndKv('kv','cifLsK');
+  if(ls&&lk!==k.id){ls=null}
+  const xa=k.aes?(ND.info.kho||{}).cifls||'':'';
+  if(xa&&(!ls||xa>ln)){const r=await ndApi('nd_kho_get',{ten:'cifls'});if(r.ok){const o=await ndGiaiMa(k,r.b64);ls=o.ls;await ndKv('kv','cifLs',ls);await ndKv('kv','cifLsNgay',o.ngay);await ndKv('kv','cifLsK',k.id)}}
+  return ls||{}}
+const ndLaMoi=(r,h,cu,moc,ngay)=>(r[15]&&r[15]>moc&&r[15]<=ngay)||(cu?!cu.has(h):false);
 async function ndLuuSnap(){
-  const m=await ndMuoi(),ngay=ND.ngay,tk=[],cif={};
+  const k=await ndKhoa(),m=k.muoi,ngay=ND.ngay,tk=[],cif={},moc=ndMoc(ngay)||ndTruocNgay(ngay);
   // lịch sử CIF chỉ lấy tài khoản cũ (tài khoản mới hôm nay đang gán tạm, chưa phải cán bộ quản lý)
-  const truoc=(await ndKeys('snap')).filter(k=>k<ngay).sort().pop(),cu=truoc?new Set((await ndKv('snap',truoc)).tk):null;
-  ['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>{const h0=ndBam('tk:'+r[0],m);tk.push(h0);const moi=cu?!cu.has(h0):(r[15]&&r[15]>=ngay);
-    if(r[2]&&!moi){const h=ndBam('cif:'+r[1],m),o=cif[h]=cif[h]||{};const k=r[2]+'\u001f'+r[3]+'\u001f'+r[4];o[k]=(o[k]||0)+Math.abs(r[12])}}));
-  await ndKv('snap',ngay,{ngay,tk:new Float64Array(tk),luc:Date.now()});
-  const keys=(await ndKeys('snap')).sort();for(const k of keys.slice(0,Math.max(0,keys.length-8)))await ndKv('snap',k,null);
+  let cu=null;try{cu=(await ndAnhTruoc(k,ngay)).set}catch(e){}
+  ['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>{const h0=ndBam('tk:'+r[0],m);tk.push(h0);
+    if(r[2]&&!ndLaMoi(r,h0,cu,moc,ngay)){const h=ndBam('cif:'+r[1],m),o=cif[h]=cif[h]||{};const kk=r[2]+'\u001f'+r[3]+'\u001f'+r[4];o[kk]=(o[kk]||0)+Math.abs(r[12])}}));
+  await ndKv('snap',ngay,{ngay,tk:new Float64Array(tk),k:k.id,luc:Date.now()});
+  const keys=(await ndKeys('snap')).sort();for(const x of keys.slice(0,Math.max(0,keys.length-8)))await ndKv('snap',x,null);
   // lịch sử CIF: giữ 3 cán bộ số dư lớn nhất của mỗi CIF; CIF hôm nay có mặt thì ghi đè
-  const old=(await ndKv('kv','cifLs'))||{};Object.entries(cif).forEach(([h,o])=>{old[h]=Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k.split('\u001f').concat([v,ngay]))});
-  await ndKv('kv','cifLs',old);await ndKv('kv','cifLsNgay',ngay);
+  const ls=await ndLichSuCif(k);Object.entries(cif).forEach(([h,o])=>{ls[h]=Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([x,v])=>x.split('\u001f').concat([v,ngay]))});
+  await ndKv('kv','cifLs',ls);await ndKv('kv','cifLsNgay',ngay);await ndKv('kv','cifLsK',k.id);
+  if(!k.aes)return {kho:false};
+  const r1=await ndApi('nd_kho_put',{ten:'snap_'+ngay,ngay,b64:await ndMaHoa(k,{ngay,tk})});if(!r1.ok)throw new Error(r1.message||'Không lưu được ảnh chụp lên Drive');
+  const r2=await ndApi('nd_kho_put',{ten:'cifls',ngay,b64:await ndMaHoa(k,{ngay,ls})});if(!r2.ok)throw new Error(r2.message||'Không lưu được lịch sử CIF lên Drive');
+  ND.info.kho=r2.kho||ND.info.kho;return {kho:true};
 }
 
 /* ---------- Bước 2: chuẩn hóa tài khoản mới ---------- */
 async function ndChuanHoa(opt){
-  const m=await ndMuoi(),ngay=ND.ngay;
-  const snaps=(await ndKeys('snap')).filter(k=>k<ngay).sort(),truoc=opt.so==='snap'&&snaps.length?(opt.snap&&snaps.includes(opt.snap)?opt.snap:snaps[snaps.length-1]):null;
-  let cu=null;if(truoc){const s=await ndKv('snap',truoc);cu=new Set(s.tk)}
-  const all=[];['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>all.push({t,r})));
-  const moi=all.filter(o=>cu?!cu.has(ndBam('tk:'+o.r[0],m)):(o.r[15]&&o.r[15]>=(opt.tuNgay||ngay)));
+  const k=await ndKhoa(),m=k.muoi,ngay=ND.ngay,moc=opt.moc||ndTruocNgay(ngay);
+  let A={ds:[],ngay:'',set:null},loiAnh='';if(opt.anh!==false){try{A=await ndAnhTruoc(k,ngay,opt.snap)}catch(e){loiAnh=e.message}}
+  const cu=A.set,all=[];['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>all.push({t,r})));
+  const moi=[];all.forEach(o=>{const h=cu?ndBam('tk:'+o.r[0],m):0,theoNgay=o.r[15]&&o.r[15]>moc&&o.r[15]<=ngay,theoAnh=cu?!cu.has(h):false;if(theoNgay||theoAnh){o.vi=theoNgay?'mở '+dhNgayVN(o.r[15]):'mới xuất hiện so với '+dhNgayVN(A.ngay);moi.push(o)}});
   const laMoi=new Set(moi.map(o=>o.r[0]));
   // chỉ số theo CIF từ tài khoản cũ (cả tiền gửi và tiền vay)
   const cifs=new Set(moi.map(o=>o.r[1])),ix=new Map();
   all.forEach(({r})=>{if(!cifs.has(r[1])||laMoi.has(r[0])||!r[2])return;let o=ix.get(r[1]);if(!o)ix.set(r[1],o={});const c=o[r[2]]=o[r[2]]||{ad:r[2],ma9:r[3],pb:r[4],du:0,n:0,dm:false};c.du+=Math.abs(r[12]);c.n++;if(/dau moi/.test(dhKd(r[5])))c.dm=true});
-  const ls=(await ndKv('kv','cifLs'))||{};
+  let ls={};try{ls=await ndLichSuCif(k)}catch(e){}
   const ty=n=>dhSo(n/1e9,n>=1e10?1:2)+' tỷ';
-  const kq=moi.map(({t,r})=>{let cs=Object.values(ix.get(r[1])||{}),nguon='file';
+  const kq=moi.map(({t,r,vi})=>{let cs=Object.values(ix.get(r[1])||{}),nguon='file';
     if(!cs.length){const h=ls[ndBam('cif:'+r[1],m)];if(h){cs=h.filter(x=>!x[4]||x[4]<ngay).map(x=>({ad:x[0],ma9:x[1],pb:x[2],du:x[3],n:0,dm:false,ngay:x[4]}));nguon='ls'}}
     cs.sort((a,b)=>opt.qt==='daumoi'&&a.dm!==b.dm?(b.dm?1:-1):b.du-a.du);
-    const tam=r[2],o={t,stk:r[0],cif:r[1],tam,maTam:r[3],pbTam:r[4],du:r[12],mo:r[15],cs,nguon};
+    const tam=r[2],o={t,stk:r[0],cif:r[1],tam,maTam:r[3],pbTam:r[4],du:r[12],mo:r[15],vi,cs,nguon};
     if(!cs.length){o.st='moi';o.ad=tam;o.ma9=r[3];o.pb=r[4];o.ly='Khách hàng mới, chưa có lịch sử CIF – giữ cán bộ mở TK'+(tam?'':' (chưa gán cán bộ)');o.chon=false}
     else{const c=cs[0];o.ad=c.ad;o.ma9=c.ma9;o.pb=c.pb;
       if(cs.length>1){o.st='nhieu';o.ly='CIF có '+cs.length+' cán bộ quản lý: '+cs.map(x=>x.ad+' ('+x.pb+(x.du?', '+ty(x.du):'')+(x.dm?', đầu mối':'')+')').join('; ')+' – chọn '+(opt.qt==='daumoi'&&c.dm?'đầu mối QLKH':'cán bộ số dư lớn nhất');o.chon=true}
       else{o.st=c.ad.toUpperCase()===String(tam).toUpperCase()&&c.ma9===r[3]?'dung':'mot';o.ly=(nguon==='ls'?'Theo lịch sử CIF ngày '+dhNgayVN(c.ngay)+': ':'Theo CIF: ')+'khách hàng do '+c.ad+' ('+c.pb+') quản lý';o.chon=o.st!=='dung'}}
     o.goc={ad:o.ad,ma9:o.ma9};return o});
   const ord={nhieu:0,moi:1,mot:2,dung:3};kq.sort((a,b)=>ord[a.st]-ord[b.st]||b.du-a.du);
-  return {ngay,truoc,tuNgay:cu?null:(opt.tuNgay||ngay),kq,opt,soTk:all.length};
+  return {ngay,moc,truoc:A.ngay,dsAnh:A.ds,loiAnh,khoa:k.id!=='may',kq,opt,soTk:all.length,theoAnh:kq.filter(o=>/xuất hiện/.test(o.vi)).length};
 }
 const ndChe=s=>{s=String(s||'');return s.length>4?'••••'+s.slice(-4):s};
 function ndTabCh(){
   const box=$('#ndTab'),co=(ND.rows.tg||ND.rows.tv);
-  if(!co){box.innerHTML='<div class="card"><p>Nạp file chi tiết tiền gửi và/hoặc tiền vay của ngày cần chuẩn hóa ở bước 1. Hệ thống so với ảnh chụp ngày trước lưu trên máy này để lọc tài khoản mới; chưa có ảnh chụp thì lọc theo Ngày mở TK.</p><button class="btn ghost" id="ndB1" style="align-self:flex-start">Về bước 1</button></div>';$('#ndB1').onclick=()=>{ND.tab='nap';ndRender()};return}
-  if(!ND.ch){box.innerHTML='<p class="hint">Đang lọc tài khoản mới…</p>';ndKeys('snap').then(async ks=>{const prev=ks.filter(k=>k<ND.ngay).sort();
-    ND.opt=ND.opt||{so:prev.length?'snap':'ngay',snap:prev[prev.length-1]||'',tuNgay:ND.ngay,qt:'sodu'};if(!prev.length)ND.opt.so='ngay';ND.snaps=prev;ND.ch=await ndChuanHoa(ND.opt);ndTabCh()});return}
+  if(!co){box.innerHTML='<div class="card"><p>Nạp file chi tiết tiền gửi và/hoặc tiền vay của ngày cần chuẩn hóa ở bước 1. Tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (máy chủ ghi), đối chiếu thêm ảnh chụp ngày trước (mã hóa, dùng chung qua khóa nhóm).</p><button class="btn ghost" id="ndB1" style="align-self:flex-start">Về bước 1</button></div>';$('#ndB1').onclick=()=>{ND.tab='nap';ndRender()};return}
+  if(!ND.ch){box.innerHTML='<p class="hint">Đang lọc tài khoản mới…</p>';(async()=>{if(!ND.opt||ND.opt.ngay!==ND.ngay)ND.opt={ngay:ND.ngay,moc:ndMoc(ND.ngay)||ndTruocNgay(ND.ngay),anh:true,snap:'',qt:(ND.opt||{}).qt||'sodu'};
+    try{ND.ch=await ndChuanHoa(ND.opt)}catch(e){box.innerHTML='<p class="callout warn">'+esc(e.message||String(e))+'</p>';return}ndTabCh()})();return}
   const C=ND.ch,cfg=(ND.info&&ND.info.cfg)||{},dem=k=>C.kq.filter(o=>k==='can'?o.st!=='dung':k==='all'?1:o.st===k).length,smpCo=C.kq.filter(o=>o.chon).length;
   const lst=C.kq.filter(o=>(ND.loc==='all'||(ND.loc==='can'?o.st!=='dung':o.st===ND.loc))&&(!ND.tim||String(o.stk).endsWith(ND.tim)||String(o.cif).endsWith(ND.tim)||dhKd(o.ad+' '+o.tam).includes(dhKd(ND.tim))));
   const ads=[...new Set(['tg','tv'].flatMap(t=>(ND.rows[t]||[]).map(r=>r[2])).filter(Boolean))].sort(),pbs=new Map();['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>{if(r[3])pbs.set(r[3],r[4])}));
   const ST={nhieu:['Nhiều cán bộ','y'],moi:['KH mới','p'],mot:['Theo CIF','b'],dung:['Đã đúng','g']},hien=lst.slice(0,ND.trang*150);
   box.innerHTML=`<div class="stack"><div class="card"><div class="ta-top"><h2>Tài khoản mới ngày ${dhNgayVN(C.ngay)}</h2><button class="btn sm" id="ndSmp" style="flex:none"${smpCo?'':' disabled'}>Xuất file SMP (${smpCo} dòng)</button></div>
-    <p class="hint">${C.truoc?'So với ảnh chụp ngày '+dhNgayVN(C.truoc)+' lưu trên máy này':'Chưa có ảnh chụp ngày trước trên máy này – lọc theo Ngày mở TK từ '+dhNgayVN(C.tuNgay)}. ${fmtN(C.soTk)} tài khoản trong file. Tra CIF trên toàn bộ tài khoản cũ (tiền gửi + tiền vay) và lịch sử CIF trên máy.</p>
+    <p class="hint">Tài khoản mới = Ngày mở TK sau ngày ${dhNgayVN(C.moc)}${ndMoc(C.ngay)===C.moc?' (ngày số liệu đã xử lý gần nhất, theo máy chủ)':''}${C.truoc?', cộng tài khoản mới xuất hiện so với ảnh chụp ngày '+dhNgayVN(C.truoc)+(C.theoAnh?' ('+C.theoAnh+' tài khoản)':''):''}. ${fmtN(C.soTk)} tài khoản trong file. Tra CIF trên toàn bộ tài khoản cũ (tiền gửi + tiền vay) và lịch sử CIF${C.khoa?' (đồng bộ mã hóa qua Drive)':' trên máy này'}.</p>
+    ${C.loiAnh?`<p class="callout warn" style="margin:0">${esc(C.loiAnh)} – vẫn lọc theo Ngày mở TK.</p>`:''}${!C.khoa?'<p class="callout info" style="margin:0">Chưa mở khóa nhóm trên máy này: ảnh chụp và lịch sử CIF chỉ có trên máy. Mở khóa ở bước 1 để dùng chung giữa các máy.</p>':''}
     <details class="nd-opt"><summary>Tùy chọn so sánh và quy tắc</summary><div class="kp-g3">
-     <div class="field"><label class="lbl">Lọc tài khoản mới</label><select class="inp" id="ndSo"><option value="snap"${ND.opt.so==='snap'?' selected':''}${ND.snaps.length?'':' disabled'}>So với ảnh chụp ngày trước</option><option value="ngay"${ND.opt.so==='ngay'?' selected':''}>Theo Ngày mở TK</option></select></div>
-     ${ND.snaps.length?`<div class="field"><label class="lbl">Ảnh chụp ngày</label><select class="inp" id="ndSnap">${ND.snaps.map(s=>`<option value="${s}"${s===ND.opt.snap?' selected':''}>${dhNgayVN(s)}</option>`).join('')}</select></div>`:''}
-     <div class="field"><label class="lbl">Ngày mở TK từ</label><input class="inp" type="date" id="ndTu" value="${esc(ND.opt.tuNgay||ND.ngay)}"></div>
+     <div class="field"><label class="lbl">Tài khoản có Ngày mở TK sau ngày</label><input class="inp" type="date" id="ndTu" value="${esc(C.moc)}"></div>
+     <div class="field"><label class="lbl">Đối chiếu thêm ảnh chụp ngày</label><select class="inp" id="ndSnap"><option value="-">Không đối chiếu</option>${C.dsAnh.map(s=>`<option value="${s}"${s===C.truoc?' selected':''}>${dhNgayVN(s)}</option>`).join('')}</select></div>
      <div class="field"><label class="lbl">CIF có nhiều cán bộ</label><select class="inp" id="ndQt"><option value="sodu"${ND.opt.qt==='sodu'?' selected':''}>Chọn cán bộ có số dư lớn nhất</option><option value="daumoi"${ND.opt.qt==='daumoi'?' selected':''}>Ưu tiên cán bộ "Đầu mối QLKH"</option></select></div>
      <div class="field"><label class="lbl">Loại TK tiền gửi (cột C file SMP)</label><input class="inp" id="ndLtg" value="${esc(store.get('nd.ltg')||cfg.smpTG||'2. Tiền gửi')}"></div>
      <div class="field"><label class="lbl">Loại TK tiền vay</label><input class="inp" id="ndLtv" value="${esc(store.get('nd.ltv')||cfg.smpTV||'1.  Tiền vay')}"></div>
@@ -11060,7 +11128,7 @@ function ndTabCh(){
     <div class="nd-k4">${[['can','Cần rà soát'],['nhieu','Nhiều cán bộ (tô vàng)'],['moi','KH mới hoàn toàn'],['mot','Theo CIF'],['dung','Đã đúng']].map(([k,v])=>`<button data-loc="${k}" aria-pressed="${ND.loc===k}" class="${k}"><small>${v}</small><b>${fmtN(dem(k))}</b></button>`).join('')}</div>
     <input class="inp" id="ndTim" placeholder="Tìm theo 4 số cuối tài khoản / CIF hoặc User AD" value="${esc(ND.tim)}" style="min-height:42px">
     <div class="kp-scroll"><table class="kp-t nd-t"><thead><tr><th><input type="checkbox" id="ndAll" aria-label="Chọn tất cả"></th><th>Loại</th><th>CIF</th><th>Số TK</th><th class="r">Số dư</th><th>Đang gán tạm</th><th>Phòng sau điều chỉnh</th><th>User AD sau điều chỉnh</th><th style="min-width:260px">Lý do</th></tr></thead>
-    <tbody>${hien.map(o=>{const i=C.kq.indexOf(o);return `<tr class="st-${o.st}"><td><input type="checkbox" data-c="${i}"${o.chon?' checked':''}></td><td>${o.t==='tg'?'TG':'TV'} <span class="nd-st ${ST[o.st][1]}">${ST[o.st][0]}</span></td><td>${ndChe(o.cif)}</td><td>${ndChe(o.stk)}</td><td class="r">${fmtN(Math.round(o.du))}</td><td class="hint">${esc(o.tam||'–')}<br>${esc(o.pbTam||'')}</td>
+    <tbody>${hien.map(o=>{const i=C.kq.indexOf(o);return `<tr class="st-${o.st}"><td><input type="checkbox" data-c="${i}"${o.chon?' checked':''}></td><td>${o.t==='tg'?'TG':'TV'} <span class="nd-st ${ST[o.st][1]}">${ST[o.st][0]}</span><small class="hint" style="display:block">${esc(o.vi||'')}</small></td><td>${ndChe(o.cif)}</td><td>${ndChe(o.stk)}</td><td class="r">${fmtN(Math.round(o.du))}</td><td class="hint">${esc(o.tam||'–')}<br>${esc(o.pbTam||'')}</td>
       <td><select class="kp-in" data-p="${i}">${[...pbs.entries()].map(([k,v])=>`<option value="${esc(k)}"${k===o.ma9?' selected':''}>${esc(v)}</option>`).join('')}</select></td>
       <td><input class="kp-in" data-a="${i}" value="${esc(o.ad||'')}" list="ndAds"${o.cs.length>1?` title="${esc(o.cs.map(c=>c.ad).join(', '))}"`:''}></td><td class="ly" data-l="${i}">${esc(o.ly)}</td></tr>`}).join('')}</tbody></table>
     <datalist id="ndAds">${ads.map(a=>`<option value="${esc(a)}">`).join('')}</datalist></div>
@@ -11075,8 +11143,8 @@ function ndTabCh(){
   box.querySelectorAll('[data-p]').forEach(el=>el.onchange=()=>{const o=C.kq[+el.dataset.p];o.ma9=el.value;o.pb=pbs.get(el.value)||'';tay(+el.dataset.p)});
   box.querySelectorAll('[data-c]').forEach(el=>el.onchange=()=>{C.kq[+el.dataset.c].chon=el.checked;ndSmpBtn()});
   $('#ndAll').onchange=e=>{hien.forEach(o=>o.chon=e.target.checked);ndTabCh()};
-  const rerun=async()=>{ND.opt={so:$('#ndSo').value,snap:($('#ndSnap')||{}).value||'',tuNgay:$('#ndTu').value||ND.ngay,qt:$('#ndQt').value};ND.ch=null;ndTabCh()};
-  $('#ndLai').onclick=rerun;['#ndSo','#ndQt'].forEach(s=>$(s).onchange=rerun);
+  const rerun=async()=>{const sn=$('#ndSnap').value;ND.opt={ngay:ND.ngay,moc:$('#ndTu').value||C.moc,anh:sn!=='-',snap:sn==='-'?'':sn,qt:$('#ndQt').value};ND.ch=null;ndTabCh()};
+  $('#ndLai').onclick=rerun;['#ndSnap','#ndQt'].forEach(s=>$(s).onchange=rerun);
   $('#ndLtg').onchange=e=>store.set('nd.ltg',e.target.value);$('#ndLtv').onchange=e=>store.set('nd.ltv',e.target.value);
   ndKv('kv','mauSmp').then(m=>{const x=$('#ndMauT');if(x)x.textContent=m?'Đang dùng mẫu: '+m.ten:'Đang dùng mẫu mặc định (File_tao_moi_chinh_sua_DCDLN_theo_lo)'});
   $('#ndMau').onchange=async e=>{const f=e.target.files[0];if(!f)return;await ndKv('kv','mauSmp',{ten:f.name,buf:await f.arrayBuffer()});ndTabCh();toast('Đã lưu mẫu SMP trên máy này')};
@@ -11092,7 +11160,7 @@ async function ndXuatSmp(){
   const ltg=$('#ndLtg').value,ltv=$('#ndLtv').value;
   const blob=new Blob([ndGhiSmp(X,new Uint8Array(buf),rows.map(o=>({v:[o.cif,o.stk,o.t==='tv'?ltv:ltg,o.ma9,o.ad||'',o.ly],mau:o.st==='nhieu'?'y':o.st==='moi'?'p':''})))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   dhTai('DCDLN_theo_lo_'+C.ngay.replace(/-/g,'')+'.xlsx',blob);
-  ndApi('nd_log',{ngay:C.ngay,loai:'chuanhoa',meta:{moi:C.kq.length,xuat:rows.length,nhieu:C.kq.filter(o=>o.st==='nhieu').length,khMoi:C.kq.filter(o=>o.st==='moi').length,dung:C.kq.filter(o=>o.st==='dung').length,theoCif:C.kq.filter(o=>o.st==='mot').length,soSanh:C.truoc?'anh chup '+C.truoc:'ngay mo tu '+C.tuNgay}});
+  ndApi('nd_log',{ngay:C.ngay,loai:'chuanhoa',meta:{moi:C.kq.length,xuat:rows.length,nhieu:C.kq.filter(o=>o.st==='nhieu').length,khMoi:C.kq.filter(o=>o.st==='moi').length,dung:C.kq.filter(o=>o.st==='dung').length,theoCif:C.kq.filter(o=>o.st==='mot').length,soSanh:'mo sau '+C.moc+(C.truoc?' + anh chup '+C.truoc:'')}});
   toast('Đã xuất '+rows.length+' dòng – nạp file vào SMP theo lô');
 }
 /** Ghi dữ liệu vào sheet đầu của mẫu (giữ tiêu đề dòng 1–2), thêm kiểu tô vàng / hồng */
@@ -11131,7 +11199,10 @@ function kpDemoApi(a,d){
     case 'kpi_tt':{const t=D.the[d.nam];t.trangThai={gui:'cho_duyet',duyet:'da_duyet',tralai:'tra_lai',mo:'nhap'}[d.hanhDong];if(d.hanhDong==='tralai'||d.hanhDong==='duyet')t.duyet={ai:'Xem thử',luc:'',yKien:d.yKien||''};return {ok:true,the:dhClone(t),nams:nams()}}
     case 'kpi_coso':return {ok:true,coSo:{}};
     case 'kpi_ai':return d.mode==='rasoat'?{ok:true,vanDe:[{muc:'goi_y',chiTieu:'Thu nợ XLRR',noiDung:'Bản xem thử: kiểm tra nhóm trọng số động theo kế hoạch quý.'}]}:{ok:true,de:{chiTieu:kpMau2027().chiTieu,coChe:kpMau2027().coChe,luuY:['Bản xem thử']}};
-    case 'nd_info':return {ok:true,quyen:q,cfg:{soDongPhan:30000,smpTG:'2. Tiền gửi',smpTV:'1.  Tiền vay'},nk:D.nk};
+    case 'nd_info':{const mocs=[...new Set(D.nk.filter(x=>['tg','tv','chuanhoa'].includes(x.loai)).map(x=>x.ngay))];return {ok:true,quyen:q,cfg:{soDongPhan:30000,smpTG:'2. Tiền gửi',smpTV:'1.  Tiền vay'},nk:D.nk,mocs,khoa:D.khoa||null,kho:{snaps:Object.keys(D.kho||{}).filter(x=>/^snap_/.test(x)).map(x=>x.slice(5)).sort(),cifls:(D.kho||{}).cifls?D.kho.cifls.ngay:''}}}
+    case 'nd_khoa_tao':if(D.khoa&&!d.lamMoi)return {ok:false,error:'exists',message:'Đã có khóa nhóm'};D.khoa={salt:d.salt,check:d.check,ai:'Xem thử',luc:'vừa xong'};D.kho={};return {ok:true,khoa:D.khoa,kho:{snaps:[],cifls:''}};
+    case 'nd_kho_put':D.kho=D.kho||{};D.kho[d.ten]={b64:d.b64,ngay:d.ngay};return {ok:true,kho:{snaps:Object.keys(D.kho).filter(x=>/^snap_/.test(x)).map(x=>x.slice(5)).sort(),cifls:D.kho.cifls?D.kho.cifls.ngay:''}};
+    case 'nd_kho_get':return D.kho&&D.kho[d.ten]?{ok:true,b64:D.kho[d.ten].b64,ngay:D.kho[d.ten].ngay}:{ok:false,error:'not_found'};
     case 'nd_luu':D.nk.unshift({ngay:d.ngay,loai:d.loai,phan:(d.meta.phan||[]).join(', '),soDong:d.meta.soDong,ai:'Xem thử',luc:new Date().toLocaleString('vi-VN')});if(d.dm)D.dm=d.dm.map(x=>({ma:x[0],ten:x[1],nhom:x[2],dvt:x[3]}));return {ok:true};
     case 'nd_danhmuc':D.dm=d.dm.map(x=>({ma:x[0],ten:x[1],nhom:x[2],dvt:x[3]}));return {ok:true,dm:D.dm,luc:'vừa xong'};
     case 'nd_log':D.nk.unshift({ngay:d.ngay,loai:'chuanhoa',ai:'Xem thử',gc:JSON.stringify(d.meta)});return {ok:true};}return {ok:false,error:'unknown'}})()),150));

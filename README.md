@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.19.1 · 15/12/2026 – Chuẩn hóa tài khoản mới dùng được trên mọi máy
+- Lớp 1: tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (máy chủ lấy từ DL_NhatKy: đã nạp tiền gửi/tiền vay hoặc đã chuẩn hóa). Tự xử lý nghỉ cuối tuần, lễ, bỏ sót ngày; không phụ thuộc máy.
+- Lớp 2: khóa nhóm – mã hóa đầu cuối AES-256-GCM, khóa suy bằng PBKDF2-SHA256 310.000 vòng. Ảnh chụp số tài khoản (mã băm có muối suy từ khóa) và lịch sử CIF mã hóa trên máy rồi lưu ở KhoMaHoa (giữ 10 ngày). Máy chủ chỉ giữ muối + mẫu kiểm tra, từ chối gói chưa mã hóa. Máy mới nhập khóa nhóm 1 lần; Quản trị đặt lại khóa thì xóa kho mã hóa.
+- Đối chiếu ảnh chụp ngày trước bắt thêm tài khoản có Ngày mở TK lùi về trước (ghi "mới xuất hiện so với …").
+- Gửi 6 loại báo cáo song song 3 luồng, tự thử lại khi máy chủ bận; ngày số liệu tự theo file mới nạp.
+
 ## v2.19.0 · 15/12/2026 – Điều hành 360°: Thiết lập KPI (I023) · Nạp dữ liệu hằng ngày (I024)
 - Thiết lập KPI: thẻ điểm theo năm, tham số động – thêm/bớt chỉ tiêu, nhóm, trọng số, %HT tối đa, 6 kiểu tính (TH/KH, delta BQ, dải TLNX, tổ hợp, điều kiện tối thiểu, điểm trừ), nguồn số liệu (mã chỉ tiêu hệ thống, file chi tiết, nhập tay, công thức); trọng số động theo nhóm; 5 loại cơ chế ghi nhận/hoán đổi; kế hoạch năm/quý; phân bổ xuống 10 đơn vị và cán bộ; trọng số theo vị trí (nạp từ thẻ điểm cán bộ năm trước); mô phỏng điểm; kiểm thử 27 ví dụ văn bản 968. Mẫu sẵn thẻ điểm 2027 theo 968/HĐQT-NHCT-TC3.
 - Trợ lý AI: đọc văn bản giao KPI (PDF, kể cả bản scan – gửi ảnh trang) dựng bản nháp; rà soát nhất quán thẻ điểm. Gửi duyệt → Giám đốc duyệt / trả lại; lưu kiểm phiên bản tránh ghi đè.

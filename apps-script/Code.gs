@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.19.0 · 15/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.19.1 · 15/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -491,6 +491,9 @@ function route_(body) {
       case 'nd_luu':     return apiNdLuu_(body);
       case 'nd_log':     return apiNdLog_(body);
       case 'nd_danhmuc': return apiNdDanhMuc_(body);
+      case 'nd_khoa_tao': return apiNdKhoaTao_(body);
+      case 'nd_kho_put': return apiNdKhoPut_(body);
+      case 'nd_kho_get': return apiNdKhoGet_(body);
       case 'kk_moi':     return apiKkMoi_(body);
       case 'kk_nap_tu':  return apiKkNapTu_(body);
       case 'kk_xong':    return apiKkXong_(body);
@@ -7493,6 +7496,7 @@ function caiDatSnFirestore() {
        · KPI_The/kpi_<năm>.json – thẻ điểm gốc (JSON); kpi_<năm>_v<n>.json – các phiên bản đã lưu.
        · KhongGianSoNoiBo_DuLieuNgay (Google Sheet): DL_NhatKy (mỗi lần nạp / chuẩn hóa), HuongDan.
        · DuLieuNgay/<yyyy-mm>/<yyyy-mm-dd>_<loại>.json.gz – số tổng hợp theo phòng/cán bộ (không CIF, số TK, tên KH).
+       · KhoMaHoa/snap_<ngày>.bin, cifls.bin – ảnh chụp số TK + lịch sử CIF MÃ HÓA ĐẦU CUỐI bằng khóa nhóm (máy chủ không giải mã được).
    - Quyền: cán bộ có I023/I024 thuộc PHONG_SOAN (hoặc có ID trong NGUOI_SOAN) được soạn KPI và nạp dữ liệu;
      VAI_TRO_DUYET duyệt/trả lại; VAI_TRO_XEM và Ban Giám đốc xem; VAI_TRO_QUAN_TRI toàn quyền.
    ===================================================================== */
@@ -7739,8 +7743,10 @@ function ndGiaiNen_(blob) { let s; try { s = Utilities.ungzip(blob.setContentTyp
 function apiNdInfo_(b) {
   const g = dhGuard_(b, ND_APP); if (g.error) return g;
   if (!g.q.soan) return { error: 'forbidden', message: 'Màn hình dành cho cán bộ tổng hợp Phòng TCTH và Quản trị.' };
-  const nk = ndNkRows_(60).reverse().map(x => ({ ngay: ndIso_(x.r[0]), loai: x.r[1], phan: x.r[3], soDong: +String(x.r[4]).replace(/\D/g, '') || 0, ai: x.r[7], luc: x.r[9], gc: x.r[10] }));
-  return { ok: true, quyen: g.q, nk, cfg: { soDongPhan: g.cfg.soDongPhan, smpTG: g.cfg.smpTG, smpTV: g.cfg.smpTV } };
+  const rows = ndNkRows_(600), nk = rows.slice(-60).reverse().map(x => ({ ngay: ndIso_(x.r[0]), loai: x.r[1], phan: x.r[3], soDong: +String(x.r[4]).replace(/\D/g, '') || 0, ai: x.r[7], luc: x.r[9], gc: x.r[10] }));
+  // Lớp 1: các ngày số liệu đã xử lý (đã nạp tiền gửi / tiền vay hoặc đã chuẩn hóa) – máy lấy ngày gần nhất làm mốc lọc tài khoản mới
+  const mocs = [...new Set(rows.filter(x => ['tg', 'tv', 'chuanhoa'].includes(x.r[1])).map(x => ndIso_(x.r[0])))].sort().slice(-120);
+  return { ok: true, quyen: g.q, nk, mocs, khoa: ndKhoaInfo_(), kho: ndKhoList_(), cfg: { soDongPhan: g.cfg.soDongPhan, smpTG: g.cfg.smpTG, smpTV: g.cfg.smpTV } };
 }
 function ndCapNhatDanhMuc_(dm) {
   if (!Array.isArray(dm) || !dm.length) return 0;
@@ -7776,7 +7782,7 @@ function apiNdLuu_(b) {
   // kiểm tra nội dung: không được có cột CIF / số tài khoản / tên khách hàng
   let d; try { d = ndGiaiNen_(blob.copyBlob()); } catch (e) { return { error: 'invalid', message: 'Dữ liệu nén không đọc được.' }; }
   if ((d.cot || []).some(c => /cif|taikhoan|tenkh|khachhang/.test(dhNorm_(c)))) return { error: 'invalid', message: 'Dữ liệu chứa cột thông tin khách hàng – không nhận.' };
-  const lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return { error: 'busy', message: 'Hệ thống đang bận.' }; }
+  const lock = LockService.getScriptLock(); try { lock.waitLock(30000); } catch (e) { return { error: 'busy', message: 'Hệ thống đang bận.' }; }
   try {
     const f = dhSub_('DuLieuNgay'), sub = (() => { const it = f.getFoldersByName(ngay.slice(0, 7)); return it.hasNext() ? it.next() : f.createFolder(ngay.slice(0, 7)); })();
     blob.setName(ngay + '_' + loai + '.json.gz'); const file = sub.createFile(blob);
@@ -7795,6 +7801,55 @@ function apiNdLog_(b) {
   const m = b.meta || {}, gc = ['Tài khoản mới ' + (+m.moi || 0), 'xuất SMP ' + (+m.xuat || 0), 'nhiều cán bộ ' + (+m.nhieu || 0), 'KH mới ' + (+m.khMoi || 0), 'theo CIF ' + (+m.theoCif || 0), 'đã đúng ' + (+m.dung || 0), String(m.soSanh || '').slice(0, 60)].join(' · ');
   ndFile_().getSheetByName(ND_SH.NK).appendRow([Utilities.formatDate(new Date(ngay + 'T12:00:00Z'), TZ, 'dd/MM/yyyy'), 'chuanhoa', 'Chuẩn hóa tài khoản mới', '', +m.xuat || 0, '', '', g.user.hoTen, g.user.id, dhNow_(), gc]);
   return { ok: true };
+}
+
+/* ---------- Kho mã hóa đầu cuối (Lớp 2): ảnh chụp số tài khoản + lịch sử CIF ----------
+   Máy cán bộ tổng hợp mã hóa AES-256-GCM bằng khóa suy từ "khóa nhóm" (PBKDF2). Máy chủ chỉ giữ muối + mẫu kiểm tra,
+   lưu các gói đã mã hóa (KhoMaHoa/snap_<ngày>.bin, cifls.bin) và không giải mã được. */
+const ND_KHO_GIU = 10;
+function ndKhoaInfo_() { const v = dhProp_('ND_KHOA'); return v ? JSON.parse(v) : null; }
+function ndKhoMap_() { const v = dhProp_('ND_KHO'); return v ? JSON.parse(v) : {}; }
+function ndKhoList_() { const m = ndKhoMap_(); return { snaps: Object.keys(m).filter(k => /^snap_/.test(k)).map(k => k.slice(5)).sort(), cifls: m.cifls ? m.cifls.ngay : '' }; }
+function apiNdKhoaTao_(b) {
+  const g = dhGuard_(b, ND_APP); if (g.error) return g; if (!g.q.soan) return { error: 'forbidden' };
+  const salt = String(b.salt || ''), check = String(b.check || '');
+  if (!/^[A-Za-z0-9+/=]{16,40}$/.test(salt) || !/^[A-Za-z0-9+/=]{40,400}$/.test(check)) return { error: 'invalid', message: 'Dữ liệu khóa không hợp lệ.' };
+  const lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return { error: 'busy', message: 'Hệ thống đang bận.' }; }
+  try {
+    if (ndKhoaInfo_()) {
+      if (!b.lamMoi) return { error: 'exists', message: 'Chi nhánh đã có khóa nhóm – nhập khóa để mở trên máy này.' };
+      if (!g.q.qt) return { error: 'forbidden', message: 'Chỉ Quản trị được đặt lại khóa nhóm.' };
+      const m = ndKhoMap_(); Object.values(m).forEach(x => { try { DriveApp.getFileById(x.id).setTrashed(true); } catch (e) {} });
+      PropertiesService.getScriptProperties().deleteProperty('ND_KHO');
+    }
+    const k = { salt, check, ai: g.user.hoTen, id: g.user.id, luc: dhNow_() };
+    PropertiesService.getScriptProperties().setProperty('ND_KHOA', JSON.stringify(k));
+    ndFile_().getSheetByName(ND_SH.NK).appendRow(['', 'khoa', b.lamMoi ? 'Đặt lại khóa nhóm' : 'Tạo khóa nhóm', '', '', '', '', g.user.hoTen, g.user.id, dhNow_(), 'Kho mã hóa ' + (b.lamMoi ? 'đã xóa và tạo lại' : 'khởi tạo')]);
+    return { ok: true, khoa: k, kho: ndKhoList_() };
+  } finally { lock.releaseLock(); }
+}
+function apiNdKhoPut_(b) {
+  const g = dhGuard_(b, ND_APP); if (g.error) return g; if (!g.q.soan) return { error: 'forbidden' };
+  if (!ndKhoaInfo_()) return { error: 'no_key', message: 'Chưa tạo khóa nhóm.' };
+  const ten = String(b.ten || ''), ngay = String(b.ngay || '');
+  if (!/^(snap_\d{4}-\d{2}-\d{2}|cifls)$/.test(ten) || !/^\d{4}-\d{2}-\d{2}$/.test(ngay)) return { error: 'invalid' };
+  const s = String(b.b64 || ''); if (s.length > 40e6) return { error: 'invalid', message: 'Gói quá lớn.' };
+  let bytes; try { bytes = Utilities.base64Decode(s); } catch (e) { return { error: 'invalid' }; }
+  if (bytes.length < 40 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'TTG1') return { error: 'invalid', message: 'Chỉ nhận gói đã mã hóa.' };
+  const file = dhSub_('KhoMaHoa').createFile(Utilities.newBlob(bytes, 'application/octet-stream', ten + '.bin'));
+  const lock = LockService.getScriptLock(); try { lock.waitLock(20000); } catch (e) { return { error: 'busy', message: 'Hệ thống đang bận.' }; }
+  try {
+    const m = ndKhoMap_(); if (m[ten]) { try { DriveApp.getFileById(m[ten].id).setTrashed(true); } catch (e) {} }
+    m[ten] = { id: file.getId(), ngay };
+    Object.keys(m).filter(k => /^snap_/.test(k)).sort().reverse().slice(ND_KHO_GIU).forEach(k => { try { DriveApp.getFileById(m[k].id).setTrashed(true); } catch (e) {} delete m[k]; });
+    PropertiesService.getScriptProperties().setProperty('ND_KHO', JSON.stringify(m));
+    return { ok: true, kho: ndKhoList_() };
+  } finally { lock.releaseLock(); }
+}
+function apiNdKhoGet_(b) {
+  const g = dhGuard_(b, ND_APP); if (g.error) return g; if (!g.q.soan) return { error: 'forbidden' };
+  const x = ndKhoMap_()[String(b.ten || '')]; if (!x) return { error: 'not_found', message: 'Không có gói ' + b.ten + ' trên Drive.' };
+  try { return { ok: true, ngay: x.ngay, b64: Utilities.base64Encode(DriveApp.getFileById(x.id).getBlob().getBytes()) }; } catch (e) { return { error: 'not_found', message: 'Gói đã bị xóa khỏi Drive.' }; }
 }
 
 /* ---------- Cài đặt ---------- */
@@ -7838,11 +7893,11 @@ function caiDatDieuHanh360() {
       '2. Máy đọc file NGAY TRÊN MÁY, kiểm tra đủ phần (mỗi phần tối đa 30.000 dòng), cùng ngày, trùng dòng; chỉ gửi lên máy chủ số tổng hợp theo phòng / cán bộ / phân khúc / sản phẩm.',
       '3. KHÔNG có CIF, số tài khoản, tên khách hàng trên máy chủ. Máy chủ từ chối dữ liệu có cột thông tin khách hàng.',
       '4. Dữ liệu tổng hợp lưu ở thư mục DuLieuNgay/<năm-tháng>/<ngày>_<loại>.json.gz. Nạp lại cùng ngày + loại thì bản cũ bỏ vào thùng rác.',
-      '5. Chuẩn hóa tài khoản mới chạy trên máy: so với ảnh chụp ngày trước (lưu mã hóa một chiều trong trình duyệt), tra CIF để đề xuất cán bộ quản lý, xuất file theo mẫu SMP nạp theo lô.',
-      'Lưu ý: dùng cùng một máy tính và trình duyệt mỗi ngày để có ảnh chụp ngày trước; đổi máy thì ngày đầu lọc theo Ngày mở TK.'];
+      '5. Chuẩn hóa tài khoản mới chạy trên máy: tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (ghi ở DL_NhatKy), đối chiếu thêm ảnh chụp ngày trước; tra CIF để đề xuất cán bộ quản lý, xuất file theo mẫu SMP.',
+      '6. Khóa nhóm: cán bộ tổng hợp tạo một lần; ảnh chụp số tài khoản và lịch sử CIF được mã hóa AES-256 trên máy rồi lưu ở thư mục KhoMaHoa. Máy khác nhập khóa nhóm một lần là dùng chung được. Quên khóa: Quản trị đặt lại (mất lịch sử đối chiếu, dữ liệu tổng hợp không ảnh hưởng).'];
     hd.getRange(1, 1, L.length, 1).setValues(L.map(x => [x])).setWrap(true); hd.getRange(1, 1).setFontWeight('bold').setFontSize(13).setFontColor('#005993');
   }
-  ['KPI_The', 'DuLieuNgay'].forEach(dhSub_);
+  ['KPI_The', 'DuLieuNgay', 'KhoMaHoa'].forEach(dhSub_);
   const m1 = dangKyUngDung_(KPI_APP, 'Thiết lập KPI', 'Thẻ điểm KPI theo năm: chỉ tiêu, trọng số, cơ chế, kế hoạch, phân bổ; Ban Giám đốc duyệt', ['Quản trị hệ thống', 'Giám đốc', 'Phó Giám đốc']);
   const m2 = dangKyUngDung_(ND_APP, 'Nạp dữ liệu hằng ngày', 'Cán bộ tổng hợp nạp báo cáo hằng ngày, chuẩn hóa cán bộ quản lý tài khoản mới, xuất file SMP', ['Quản trị hệ thống']);
   CacheService.getScriptCache().remove('dh_cfg'); lamMoiBoNhoDem(true);
