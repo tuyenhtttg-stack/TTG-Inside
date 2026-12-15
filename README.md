@@ -26,6 +26,13 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.19.0 · 15/12/2026 – Điều hành 360°: Thiết lập KPI (I023) · Nạp dữ liệu hằng ngày (I024)
+- Thiết lập KPI: thẻ điểm theo năm, tham số động – thêm/bớt chỉ tiêu, nhóm, trọng số, %HT tối đa, 6 kiểu tính (TH/KH, delta BQ, dải TLNX, tổ hợp, điều kiện tối thiểu, điểm trừ), nguồn số liệu (mã chỉ tiêu hệ thống, file chi tiết, nhập tay, công thức); trọng số động theo nhóm; 5 loại cơ chế ghi nhận/hoán đổi; kế hoạch năm/quý; phân bổ xuống 10 đơn vị và cán bộ; trọng số theo vị trí (nạp từ thẻ điểm cán bộ năm trước); mô phỏng điểm; kiểm thử 27 ví dụ văn bản 968. Mẫu sẵn thẻ điểm 2027 theo 968/HĐQT-NHCT-TC3.
+- Trợ lý AI: đọc văn bản giao KPI (PDF, kể cả bản scan – gửi ảnh trang) dựng bản nháp; rà soát nhất quán thẻ điểm. Gửi duyệt → Giám đốc duyệt / trả lại; lưu kiểm phiên bản tránh ghi đè.
+- Nạp dữ liệu hằng ngày: kéo thả nhiều file, tự nhận 6 loại báo cáo theo dòng tiêu đề, kiểm tra đủ phần (30.000 dòng/phần), cùng ngày, trùng tài khoản. File đọc trong Web Worker trên máy; máy chủ chỉ nhận số tổng hợp (không CIF, số TK, tên KH) và từ chối dữ liệu có cột thông tin khách hàng.
+- Chuẩn hóa tài khoản mới: so với ảnh chụp ngày trước lưu trên máy (IndexedDB, mã hóa một chiều có muối riêng), tra CIF trên toàn bộ TK cũ tiền gửi + tiền vay và lịch sử CIF để đề xuất phòng + User AD; nhiều cán bộ → chọn số dư lớn nhất, tô vàng, liệt kê ở Lý do; KH mới → giữ người mở TK. Xuất file đúng mẫu SMP (lib/mau_smp_dcdln.xlsx, đổi mẫu được).
+- Máy chủ: PHẦN 27, menu "Cài đặt / cập nhật Điều hành 360° (I023, I024)" tạo thư mục KhongGianSoNoiBo_DieuHanh360 (KhongGianSoNoiBo_KPI, KhongGianSoNoiBo_DuLieuNgay, KPI_The, DuLieuNgay).
+
 ## v2.18.0 · 14/12/2026 – Thẻ ATM, Ủy quyền, Chi phí, Bản tin đọc từ Firestore (đợt cuối)
 - sn/cb_<ID>_<ta|uq|cp|bt> = {ngay, v}: sổ thẻ / thẻ đã hủy / báo cáo thẻ; giấy ủy quyền đang theo dõi / đã thay thế; nhật ký + báo cáo chi phí tháng này; bản tin sáng (danh sách + mới nhất). Đúng như kết quả API, mỗi cán bộ chỉ đọc phần của mình.
 - Chặn chung trong api(): màn hình đọc lấy Firestore (đúng ngày), tháng khác/PDF/AI/tải file → Apps Script. Ghi (nhập, trả, hủy thẻ, lập/rút lô; nhập, thay, từ chối giấy ủy quyền; nhập, hủy chi phí) → Apps Script rồi gọi ngầm sn_sync.
