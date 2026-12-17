@@ -26,6 +26,10 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.20.2 · 17/12/2026 – Ghép cán bộ khi nạp kế hoạch KPI cán bộ · Sửa phân quyền I023/I024 (Apps Script v2.20.1)
+- Tab "Kiểm thử dữ liệu" bước 1: sau khi ghép đúng họ tên, hệ thống ghép thêm theo tên bỏ chữ lót "Thị/Văn" (chỉ khi có đúng 1 người phù hợp, đánh dấu "Gần đúng – kiểm tra lại"); bảng **Ghép tay** cho cán bộ trong file chưa ghép được: chọn tài khoản trong sheet CanBo hoặc "bỏ qua" (chưa có tài khoản).
+- Apps Script v2.20.1: phòng soạn KPI khớp theo tên đầy đủ, tên viết tắt hoặc mã phòng ("Phòng Tổ chức Tổng hợp" = "Phòng TCTH" = "76202"); PHONG_SOAN mặc định "Phòng TCTH"; tham số KPI_CauHinh có hiệu lực sau tối đa 5 phút, "Làm mới bộ nhớ đệm" xóa luôn phần này.
+
 ## v2.20.0 · 16/12/2026 – Thẻ điểm KPI cán bộ 2026 theo vị trí · Kiểm thử dữ liệu KPI
 - Thẻ điểm "theo vị trí": tạo năm mới từ file KPI cán bộ theo vị trí (dòng "Trọng số" và "% HT tối đa" của từng vị trí) – 32 chỉ tiêu, 36 vị trí; mỗi vị trí có trọng số và %HT tối đa riêng; kiểm tra từng vị trí đủ 100 điểm. Tab Vị trí xem/sửa Trọng số hoặc %HT tối đa.
 - Bộ máy chấm điểm cán bộ (KPI.tinhCanBo) theo đúng cách tính bảng KPI 2026: min(max(TH/KH,0), %HT tối đa vị trí) × trọng số; cộng/trừ; điểm chốt ≤ max(100, điểm chi nhánh × 1,1). Đối chiếu bảng KPI 2026 (104 cán bộ): khớp 104/104 tổng điểm và điểm chốt.

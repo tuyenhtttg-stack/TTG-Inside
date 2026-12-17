@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.0 · 16/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.1 · 16/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -375,7 +375,7 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc']);
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc', 'dh_cfg']);
   fsSsDirty_();
   if (silent === true) return;
   let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
@@ -7507,7 +7507,7 @@ const KPI_SH = { CH: 'KPI_CauHinh', NAM: 'KPI_Nam', DM: 'KPI_DanhMucMa', DV: 'KP
 const ND_SH = { NK: 'DL_NhatKy', HD: 'HuongDan' };
 const ND_LOAI = { tg: 'Chi tiết tiền gửi', tv: 'Chi tiết tiền vay', ipay: 'Chi tiết iPay', kdnt: 'Kinh doanh ngoại tệ', thcb: 'Tổng hợp chỉ tiêu theo cán bộ', thpb: 'Tổng hợp chỉ tiêu theo phòng' };
 const KPI_CAUHINH_BAN_DAU = [
-  ['PHONG_SOAN', 'Phòng Tổ chức Tổng hợp', 'Phòng/Ban của cán bộ tổng hợp: cán bộ phòng này được cấp I023/I024 thì soạn KPI và nạp dữ liệu'],
+  ['PHONG_SOAN', 'Phòng TCTH', 'Phòng/Ban của cán bộ tổng hợp: cán bộ phòng này được cấp I023/I024 thì soạn KPI và nạp dữ liệu'],
   ['NGUOI_SOAN', '', 'ID cán bộ được soạn KPI và nạp dữ liệu ngoài PHONG_SOAN (cách nhau dấu phẩy)'],
   ['VAI_TRO_DUYET', 'Giám đốc', 'Vai trò duyệt / trả lại thẻ điểm KPI'],
   ['VAI_TRO_XEM', 'Phó Giám đốc', 'Vai trò xem thẻ điểm (không sửa)'],
@@ -7541,14 +7541,23 @@ function dhCfg_(fresh) {
   const list = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
   const cfg = { phongSoan: list(kv.PHONG_SOAN), nguoiSoan: list(kv.NGUOI_SOAN), vtDuyet: list(kv.VAI_TRO_DUYET), vtXem: list(kv.VAI_TRO_XEM), vtQT: list(kv.VAI_TRO_QUAN_TRI),
     namHH: +kv.NAM_HIEN_HANH || 0, aiBat: /^(true|1|có|x)$/i.test(String(kv.AI_BAT).trim()), smpTG: kv.SMP_LOAI_TG, smpTV: kv.SMP_LOAI_TV, soDongPhan: +kv.ND_SO_DONG_PHAN || 30000 };
-  try { c.put('dh_cfg', JSON.stringify(cfg), CFG_SEC); } catch (e) {}
+  try { c.put('dh_cfg', JSON.stringify(cfg), 300); } catch (e) {}   // 5 phút: sửa KPI_CauHinh có hiệu lực nhanh
   return cfg;
 }
 const dhNorm_ = s => taKhongDau(String(s || '')).replace(/[^a-z0-9]/g, '');
+// Khớp phòng theo tên, mã phòng hoặc tên viết tắt: "Phòng Tổ chức Tổng hợp" = "Phòng TCTH" = "76202"
+const dhVietTat_ = s => taKhongDau(String(s || '')).replace(/^\s*(phong|ban|pgd)\s+/, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('');
+const dhBo_ = s => dhNorm_(String(s || '').replace(/^\s*(phòng|phong|ban|pgd)\s+/i, ''));
+function dhPhongKhop_(p, u) {
+  if (!p || !u.pb) return false;
+  if (dhNorm_(p) === dhNorm_(u.pb) || (u.maPB && String(p).trim() === u.maPB)) return true;
+  const a = dhBo_(p), b = dhBo_(u.pb);
+  return a === dhVietTat_(u.pb) || b === dhVietTat_(p) || (a.length > 1 && a === b);
+}
 function dhQuyen_(u, cfg, apps) {
   apps = apps || userApps_(u);
   const qt = cfg.vtQT.includes(u.vt), coApp = apps.includes(KPI_APP) || apps.includes(ND_APP);
-  const soan = qt || (coApp && (cfg.phongSoan.some(p => dhNorm_(p) === dhNorm_(u.pb)) || cfg.nguoiSoan.includes(u.id)));
+  const soan = qt || (coApp && (cfg.phongSoan.some(p => dhPhongKhop_(p, u)) || cfg.nguoiSoan.includes(String(u.id))));
   const duyet = qt || cfg.vtDuyet.includes(u.vt);
   return { qt, soan, duyet, xem: soan || duyet || cfg.vtXem.includes(u.vt) || u.pb === 'Ban Giám đốc' };
 }

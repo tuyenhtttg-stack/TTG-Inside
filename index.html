@@ -3286,7 +3286,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.20.0 · 16/12/2026';
+const APP_VERSION='2.20.2 · 17/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -10899,6 +10899,9 @@ async function kpKtDoc(f){
   else kh.m.forEach((o,k)=>ds.push({ten:o.ten,pb:o.pb,cv:o.cv,vt:'',d:{},ct:0,tong:null,chot:null,kh:o.v,th:(th.m.get(k)||{}).v||{}}));
   // ghép cán bộ hệ thống theo họ tên (ưu tiên cùng phòng)
   const cbs=KP.r.cb||[];ds.forEach(p=>{const c=cbs.filter(u=>kpNorm(u.ten)===kpNorm(p.ten));p.u=c.find(u=>kpNorm(u.pb)===kpNorm(p.pb))||c[0]||null});
+  // Lần 2: bỏ chữ lót "Thị/Văn" (VD "Trần Hồng Mai" ~ "Trần Thị Hồng Mai"); chỉ nhận khi có đúng 1 người chưa ghép
+  const bo=s=>kpNorm(s).split(' ').filter(w=>w!=='thi'&&w!=='van').join(' '),daDung=()=>new Set(ds.filter(p=>p.u).map(p=>p.u.id));
+  ds.filter(p=>!p.u).forEach(p=>{const d=daDung(),c=cbs.filter(u=>!d.has(u.id)&&bo(u.ten)===bo(p.ten));if(c.length===1){p.u=c[0];p.gan=1}});
   return {ten:f.name,ds,diemCN,cotKH:kh.cot,cotTH:th.cot,coDiem:!!D}}
 async function kpKtSmp(){const r=await kpApi('kpi_th',{});if(!r.ok){toast(r.message||'Chưa lấy được dữ liệu SMP');return null}
   const cb=new Map(),pb=new Map();(r.cb||[]).forEach(([p,ad,ma,nt,tt,ng])=>{const k=String(ad).toUpperCase();let o=cb.get(k);if(!o)cb.set(k,o={});const a=o[ma]=o[ma]||[0,0,0];[nt,tt,ng].forEach((x,i)=>a[i]+=+x||0)});
@@ -10951,7 +10954,19 @@ function kpKtTomTat(){const x=KP.kt.x,co=x.ds.filter(p=>p.u).length,vtBy=new Set
   return `<ul class="kp-tl"><li>${esc(x.ten)}: <b>${x.ds.length}</b> cán bộ, ${x.cotKH} cột kế hoạch, ${x.cotTH} cột thực hiện${x.coDiem?', có sheet Điểm':''}${x.diemCN!=null?', điểm chi nhánh '+dhSo(x.diemCN,2):''}.</li>
    <li class="${co<x.ds.length?'no':'ok'}">Ghép được ${co}/${x.ds.length} cán bộ với sheet CanBo theo họ tên${co<x.ds.length?' – chưa ghép: '+esc(x.ds.filter(p=>!p.u).slice(0,8).map(p=>p.ten).join(', '))+(x.ds.length-co>8?'…':''):''}.</li>
    ${thieuVt.length?`<li class="no">Vị trí chưa có trong thẻ điểm: ${esc(thieuVt.join(', '))}</li>`:''}</ul>
+   ${kpKtGhepTay()}
    ${kpSua()?'<button class="btn sm ghost" id="kpKtLuuKH" style="margin-top:8px">Lưu kế hoạch và vị trí của cán bộ đã ghép vào thẻ điểm năm '+KP.the.nam+'</button>':''}`}
+/** Ghép tay: cán bộ trong file chưa ghép được, hoặc ghép gần đúng theo tên, chọn tài khoản trong sheet CanBo */
+function kpKtGhepTay(){const x=KP.kt.x,ds=x.ds.map((p,i)=>({p,i})).filter(o=>!o.p.u||o.p.gan||o.p.tay);if(!ds.length)return '';
+  const dung=new Set(x.ds.filter(p=>p.u).map(p=>p.u.id)),cbs=(KP.r.cb||[]),ed=kpSua();
+  const opt=o=>{const cur=o.p.u&&o.p.u.id;return `<option value="">— Không có tài khoản / bỏ qua —</option>`+cbs.filter(u=>u.id===cur||!dung.has(u.id)).map(u=>`<option value="${esc(u.id)}"${u.id===cur?' selected':''}>${esc(u.ten)} · ${esc(u.pb)}${u.vt?' · '+esc(u.vt):''}</option>`).join('')};
+  return `<b class="kp-sub">Ghép tay ${ds.length} cán bộ (tên trong file khác sheet CanBo hoặc chưa có tài khoản)</b>
+   <div class="kp-scroll" style="max-height:360px"><table class="kp-t"><thead><tr><th>Trong file KPI</th><th>Vị trí</th><th>Tài khoản trong sheet CanBo</th></tr></thead><tbody>
+   ${ds.map(o=>`<tr><td>${esc(o.p.ten)}<small>${esc(o.p.pb)}</small></td><td>${esc(o.p.vt||o.p.cv)}</td><td><select class="kp-in" data-gt="${o.i}"${ed?'':' disabled'}>${opt(o)}</select>${o.p.gan?'<small class="kp-lech">Gần đúng theo tên – kiểm tra lại</small>':''}</td></tr>`).join('')}
+   </tbody></table></div><p class="hint">Cán bộ chưa có tài khoản thì để "bỏ qua": kế hoạch của họ chưa lưu được, cấp tài khoản xong nạp lại file là ghép được.</p>`}
+function kpKtBind1(){const K=KP.kt,t=KP.the,box=$('#kpKt1');if(!box||!K.x)return;
+  box.querySelectorAll('select[data-gt]').forEach(sel=>sel.onchange=()=>{const p=K.x.ds[+sel.dataset.gt];p.u=(KP.r.cb||[]).find(u=>u.id===sel.value)||null;p.gan=0;p.tay=1;box.innerHTML=kpKtTomTat();kpKtBind1()});
+  const l=$('#kpKtLuuKH');if(l)l.onclick=()=>{t.keHoach.cb=t.keHoach.cb||{};t.ganViTri=t.ganViTri||{};let n=0;K.x.ds.forEach(p=>{if(!p.u)return;t.keHoach.cb[p.u.id]=Object.assign({},p.kh);if(p.vt)t.ganViTri[p.u.id]=t.viTri.find(v=>kpNorm(v.ten)===kpNorm(p.vt))?.ten||p.vt;n++});kpSoft();toast('Đã ghi kế hoạch và vị trí của '+n+' cán bộ – bấm "Lưu thay đổi"')}}
 function kpKtSmpHtml(){const K=KP.kt,s=K.smp,t=KP.the,ed=kpSua(),dm=s.dm,cot=t.chiTieu.filter(c=>c.kieu!=='diemtru');
   return `<p class="hint">Theo cán bộ: ngày ${dhNgayVN(s.ngay)||'?'} · ${s.nAd} User AD · ${dm.length} mã chỉ tiêu${s.ngayPb?' · Theo phòng: ngày '+dhNgayVN(s.ngayPb):''}.${K.x?'':' Nạp bảng KPI Excel ở bước 1 để hệ thống tự ghép mã theo số liệu.'}</p>
    ${ed?`<div class="kp-add"><button class="btn sm ghost" id="kpKtGhep">Tự ghép mã chưa ghép (theo số liệu + tên)</button><button class="btn sm ghost" id="kpKtBo">Bỏ ghép tất cả</button></div>`:''}
@@ -10993,7 +11008,7 @@ function kpTabKT(){
   $('#kpKtSmp').onclick=async()=>{$('#kpKt2').innerHTML='<p class="hint">Đang lấy dữ liệu…</p>';const s=await kpKtSmp();if(s){K.smp=s;K.kq=null}kpTabKT()};
   const g=$('#kpKtGhep');if(g)g.onclick=()=>{const n=kpKtTuGhep();kpTabKT();toast(n?'Đã gợi ý mã cho '+n+' chỉ tiêu – kiểm tra cột Độ khớp':'Không tìm được mã khớp đủ tin cậy')};
   const bo=$('#kpKtBo');if(bo)bo.onclick=()=>{if(!confirm('Bỏ ghép mã SMP của tất cả chỉ tiêu?'))return;t.chiTieu.forEach(c=>{if(c.nguon&&c.nguon.loai==='ma')c.nguon={loai:'ma',ma:'',truong:'thNgay',heSo:1}});kpTabKT()};
-  const l=$('#kpKtLuuKH');if(l)l.onclick=()=>{t.keHoach.cb=t.keHoach.cb||{};let n=0;K.x.ds.forEach(p=>{if(!p.u)return;t.keHoach.cb[p.u.id]=Object.assign({},p.kh);if(p.vt)t.ganViTri[p.u.id]=t.viTri.find(v=>kpNorm(v.ten)===kpNorm(p.vt))?.ten||p.vt;n++});kpSoft();toast('Đã ghi kế hoạch và vị trí của '+n+' cán bộ – bấm "Lưu thay đổi"')};
+  kpKtBind1();
   $('#kpKtRun').onclick=()=>{kpKtChay();kpTabKT();$('#kpKt3').scrollIntoView({block:'start',behavior:'smooth'})};
   const x=$('#kpKtX');if(x)x.onclick=kpKtXuat;
 }
