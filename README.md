@@ -26,6 +26,12 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.20.0 · 16/12/2026 – Thẻ điểm KPI cán bộ 2026 theo vị trí · Kiểm thử dữ liệu KPI
+- Thẻ điểm "theo vị trí": tạo năm mới từ file KPI cán bộ theo vị trí (dòng "Trọng số" và "% HT tối đa" của từng vị trí) – 32 chỉ tiêu, 36 vị trí; mỗi vị trí có trọng số và %HT tối đa riêng; kiểm tra từng vị trí đủ 100 điểm. Tab Vị trí xem/sửa Trọng số hoặc %HT tối đa.
+- Bộ máy chấm điểm cán bộ (KPI.tinhCanBo) theo đúng cách tính bảng KPI 2026: min(max(TH/KH,0), %HT tối đa vị trí) × trọng số; cộng/trừ; điểm chốt ≤ max(100, điểm chi nhánh × 1,1). Đối chiếu bảng KPI 2026 (104 cán bộ): khớp 104/104 tổng điểm và điểm chốt.
+- Tab "Kiểm thử dữ liệu": (1) nạp bảng KPI Excel đã chấm (Chỉ tiêu, Thực hiện, Điểm) – hệ thống chấm lại và so từng cán bộ, từng chỉ tiêu; lưu kế hoạch + vị trí cán bộ (ghép theo họ tên với sheet CanBo) vào thẻ điểm; (2) ghép chỉ tiêu với mã SMP – tự ghép theo số liệu (tỷ lệ khớp, tương quan, hệ số đơn vị) và tên; (3) so thực hiện SMP với Excel, chấm thử điểm từ SMP, kiểm tra chéo tổng cán bộ với số theo phòng, User AD thiếu / lạ; xuất Excel kết quả. Dữ liệu cán bộ chỉ xử lý trên máy.
+- Máy chủ: kpi_th (số liệu tổng hợp chỉ tiêu theo cán bộ / phòng mới nhất, chỉ cán bộ tổng hợp / quản trị).
+
 ## v2.19.1 · 15/12/2026 – Chuẩn hóa tài khoản mới dùng được trên mọi máy
 - Lớp 1: tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (máy chủ lấy từ DL_NhatKy: đã nạp tiền gửi/tiền vay hoặc đã chuẩn hóa). Tự xử lý nghỉ cuối tuần, lễ, bỏ sót ngày; không phụ thuộc máy.
 - Lớp 2: khóa nhóm – mã hóa đầu cuối AES-256-GCM, khóa suy bằng PBKDF2-SHA256 310.000 vòng. Ảnh chụp số tài khoản (mã băm có muối suy từ khóa) và lịch sử CIF mã hóa trên máy rồi lưu ở KhoMaHoa (giữ 10 ngày). Máy chủ chỉ giữ muối + mẫu kiểm tra, từ chối gói chưa mã hóa. Máy mới nhập khóa nhóm 1 lần; Quản trị đặt lại khóa thì xóa kho mã hóa.

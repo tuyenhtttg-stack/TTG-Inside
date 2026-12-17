@@ -3286,7 +3286,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.19.1 · 15/12/2026';
+const APP_VERSION='2.20.0 · 16/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -10242,7 +10242,19 @@ const CO_CHE={
     Object.assign(x,x2); Object.assign(l,l2); l.tranGhiNhan=1; return `Thu nợ ngay trong kỳ XLRR: loại trừ ${fmt(g)} (tác động +${((sau-truoc)).toFixed(1)} điểm)`; },
 };
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('vi-VN');
-G.KPI={KIEU,tinhThe,diemTru,tsXLRR,dkNhom,CO_CHE};
+/** Điểm cán bộ theo vị trí (cách tính thẻ điểm cán bộ 2026):
+ *  điểm chỉ tiêu = min(max(%HT, 0), %HT tối đa của vị trí) × trọng số của vị trí; KH trống/0 → 0.
+ *  Tổng = Σ + điểm cộng/trừ. Điểm chốt ≤ max(100, điểm chi nhánh × hệ số) khi có điểm chi nhánh. */
+function tinhCanBo(the,vt,so,opt){opt=opt||{};const kq={};let tong=0;so=so||{};
+  (the.chiTieu||[]).forEach(c=>{const w=+((vt&&vt.ts)||{})[c.ma]||0,v=so[c.ma]||{};
+    if(c.kieu==='diemtru'){if(v.th==null||v.th==='')return;const d=diemTru(c,+v.th);kq[c.ma]={ht:null,diem:d,ts:0};tong+=d;return}
+    if(!w)return;let ht=0;try{ht=KIEU[c.kieu](c,v)}catch(e){ht=0}if(!isFinite(ht)||ht<0)ht=0;
+    const tv=vt&&vt.tran?vt.tran[c.ma]:null,cap=tv!=null&&tv!==''?+tv:(+c.tran||1);if(ht>cap)ht=cap;
+    const d=ht*w;kq[c.ma]={ht,diem:d,ts:w};tong+=d});
+  const ct=+opt.congTru||0;tong+=ct;const hs=opt.heSoChot==null?1.1:+opt.heSoChot,dcn=opt.diemCN;
+  const tran=dcn!=null&&dcn!==''&&isFinite(+dcn)?Math.max(100,+dcn*hs):null;
+  return {kq,tong,chot:tran==null?tong:Math.min(tong,tran),congTru:ct,tranChot:tran}}
+G.KPI={KIEU,tinhThe,tinhCanBo,diemTru,tsXLRR,dkNhom,CO_CHE};
 })(typeof window!=='undefined'?window:globalThis);
 function kpChayKiemThu(){const KPI=window.KPI,{KIEU,tinhThe,diemTru}=KPI;let bad=0;const out=[];
 const eq=(a,b,m,t=0.0006)=>{const ok=Math.abs(a-b)<t;out.push({ok,m,v:(a*100).toFixed(2)+'%',vb:(b*100).toFixed(2)+'%'});if(!ok)bad++};const log=(ok,m)=>{out.push({ok,m});if(!ok)bad++};
@@ -10314,7 +10326,7 @@ const KP_DO={tg:{bqn:'Số dư BQ năm',bqt:'Số dư BQ tháng',ck:'Số dư cu
   ipay:{mau1:'MAU (cờ iPay 1M)',mau3:'Khách hàng hoạt động 3 tháng (cờ 3M)',gd30:'Có giao dịch trong 30 ngày'},kdnt:{lnY:'LN KDNT lũy kế năm',lnM:'LN KDNT lũy kế tháng'}};
 const KP_DV_MD=['Phòng Bán lẻ','Phòng Khách hàng Doanh nghiệp','Phòng Dịch vụ Khách hàng','Phòng Hỗ trợ Tín dụng','Phòng Tổ chức Tổng hợp','PGD Cái Bè','PGD An Hữu','PGD Long Định','PGD Hưng Long','PGD Ấp Bắc'];
 const KP_TT={nhap:['Nháp','w'],cho_duyet:['Chờ Ban Giám đốc duyệt','i'],da_duyet:['Đã duyệt','g'],tra_lai:['Bị trả lại','d']};
-const KP_TABS=[['the','Thẻ điểm'],['coche','Cơ chế'],['kh','Kế hoạch & phân bổ'],['vt','Vị trí & cán bộ'],['mp','Mô phỏng'],['bs','Dữ liệu bổ sung']];
+const KP_TABS=[['the','Thẻ điểm'],['coche','Cơ chế'],['kh','Kế hoạch & phân bổ'],['vt','Vị trí & cán bộ'],['mp','Mô phỏng'],['kt','Kiểm thử dữ liệu'],['bs','Dữ liệu bổ sung']];
 
 /** Thẻ điểm mẫu theo văn bản 968/HĐQT-NHCT-TC3 (25/11/2026) – dùng làm bản nháp năm 2027 */
 function kpMau2027(){
@@ -10351,7 +10363,7 @@ function kpMau2027(){
 function kpRong(nam){return {nam,ten:'Thẻ điểm KPI Chi nhánh năm '+nam,vanBan:{so:'',ngay:''},trangThai:'nhap',phienBan:0,chiTieu:[],tsDong:[],coChe:[],keHoach:{cn:{}},donVi:KP_DV_MD.map(t=>({ten:t})),phanBo:{},viTri:[],ganViTri:{},ghiChuGiaoKH:''}}
 function kpChuan(t){t=t||{};['chiTieu','tsDong','coChe','donVi','viTri'].forEach(k=>{if(!Array.isArray(t[k]))t[k]=[]});
   t.keHoach=t.keHoach||{};t.keHoach.cn=t.keHoach.cn||{};t.phanBo=t.phanBo||{};t.ganViTri=t.ganViTri||{};t.vanBan=t.vanBan||{};
-  t.chiTieu.forEach(c=>{c.nguon=c.nguon||{loai:'tay'};c.ap=c.ap||{cn:true,pb:true,cb:true};if(c.tran==null)c.tran=1});if(!t.donVi.length)t.donVi=KP_DV_MD.map(x=>({ten:x}));return t}
+  t.chiTieu.forEach(c=>{c.nguon=c.nguon||{loai:'tay'};c.ap=c.ap||{cn:true,pb:true,cb:true};if(c.tran==null)c.tran=1});t.viTri.forEach(v=>{v.ts=v.ts||{};v.tran=v.tran||{}});if(t.cheDo==='vitri')t.chotCB=t.chotCB||{heSo:1.1,diemCN:null};if(!t.donVi.length)t.donVi=KP_DV_MD.map(x=>({ten:x}));return t}
 
 var KP={r:null,nam:null,the:null,goc:'',tab:'the',sel:-1,pbMa:'',pbDv:'',mp:{},mpCtx:{},bs:{},busy:false};
 const kpQ=()=>(KP.r&&KP.r.quyen)||{};
@@ -10375,7 +10387,7 @@ window.addEventListener('beforeunload',e=>{if(KP.the&&kpDirty()&&kpQ().soan){e.p
 function kpKiemTra(t){
   const L=[],add=(muc,msg,tab)=>L.push({muc,msg,tab});if(!t)return L;
   const ma={},tong=t.chiTieu.filter(c=>c.kieu!=='diemtru').reduce((s,c)=>s+(+c.ts||0),0);
-  if(t.chiTieu.length&&Math.abs(tong-100)>1e-6)add('loi','Tổng trọng số đang là '+dhSo(tong)+'%, phải bằng 100%.','the');
+  if(t.cheDo!=='vitri'&&t.chiTieu.length&&Math.abs(tong-100)>1e-6)add('loi','Tổng trọng số đang là '+dhSo(tong)+'%, phải bằng 100%.','the');
   t.chiTieu.forEach((c,i)=>{const nm='"'+(c.ten||c.ma||'Chỉ tiêu '+(i+1))+'"';
     if(!c.ma||!/^[A-Z0-9_]+$/.test(c.ma))add('loi',nm+': mã chỉ tiêu chỉ gồm chữ in hoa, số, dấu _','the');
     if(ma[c.ma])add('loi','Mã '+c.ma+' bị trùng.','the');ma[c.ma]=1;
@@ -10386,7 +10398,7 @@ function kpKiemTra(t){
     if(c.kieu==='diemtru'&&!(c.dai||[]).length)add('loi',nm+': chưa khai báo dải điểm trừ.','the');
     const n=c.nguon||{};if(n.loai==='ma'&&!n.ma)add('canh',nm+': chưa gắn mã chỉ tiêu hệ thống.','the');
     if(n.loai==='congthuc'&&!n.bieuThuc)add('canh',nm+': chưa nhập công thức.','the');
-    if(c.kieu!=='diemtru'){const k=t.keHoach.cn[c.ma]||{};
+    if(c.kieu!=='diemtru'&&t.cheDo!=='vitri'){const k=t.keHoach.cn[c.ma]||{};
       if(c.kieu==='delta'){if(k.A==null||k.C==null)add('canh',nm+': thiếu kế hoạch BQ năm (A) hoặc TH BQ năm trước (C).','kh')}
       else if(c.kieu==='tlnx'){if(k.goc==null)add('canh',nm+': thiếu TLNX 31/12 năm trước (sau CIC).','kh')}
       else if(k.nam==null)add('canh',nm+': chưa có kế hoạch năm.','kh')}});
@@ -10417,7 +10429,7 @@ function kpRender(){
      <button class="btn sm ghost" data-act="xuat">Xuất Excel</button>${q.soan&&r.cfg&&r.cfg.ai?'<button class="btn sm ghost" data-act="rasoat">AI rà soát</button>':''}</div>`:''}
   </div>
   ${t?`<div class="kp-tiles">
-    <div class="${Math.abs(tong-100)<1e-6?'g':'d'}"><small>Tổng trọng số</small><b>${dhSo(tong)} / 100</b></div>
+    ${t.cheDo==='vitri'?(()=>{const v=kpTongVT(t);return `<div class="${v.ok===v.n&&v.n?'g':'d'}"><small>Vị trí đủ 100 điểm</small><b>${v.ok} / ${v.n}</b></div>`})():`<div class="${Math.abs(tong-100)<1e-6?'g':'d'}"><small>Tổng trọng số</small><b>${dhSo(tong)} / 100</b></div>`}
     <div><small>Chỉ tiêu</small><b>${t.chiTieu.filter(c=>c.kieu!=='diemtru').length}${t.chiTieu.some(c=>c.kieu==='diemtru')?' + '+t.chiTieu.filter(c=>c.kieu==='diemtru').length+' trừ':''}</b></div>
     <div><small>Cơ chế đang bật</small><b>${t.coChe.filter(m=>m.bat!==false).length+t.tsDong.filter(m=>m.bat!==false).length}</b></div>
     <div class="${loi?'d':canh?'w':'g'}"><small>Kiểm tra</small><b>${loi?loi+' lỗi':canh?canh+' lưu ý':'Hợp lệ'}</b></div></div>
@@ -10431,7 +10443,7 @@ function kpRender(){
 }
 /** Cập nhật nhanh phần đầu (trọng số, kiểm tra, nút Lưu) sau khi sửa ô – không vẽ lại bảng đang nhập */
 function kpSoft(){const t=KP.the;if(!t)return;const L=kpKiemTra(t),loi=L.filter(x=>x.muc==='loi').length,canh=L.length-loi,tong=t.chiTieu.filter(c=>c.kieu!=='diemtru').reduce((s,c)=>s+(+c.ts||0),0);
-  const tl=$('#kpBody .kp-tiles');if(tl){const d=tl.children;d[0].className=Math.abs(tong-100)<1e-6?'g':'d';d[0].querySelector('b').textContent=dhSo(tong)+' / 100';d[3].className=loi?'d':canh?'w':'g';d[3].querySelector('b').textContent=loi?loi+' lỗi':canh?canh+' lưu ý':'Hợp lệ'}
+  const tl=$('#kpBody .kp-tiles');if(tl){const d=tl.children;if(t.cheDo==='vitri'){const v=kpTongVT(t);d[0].className=v.ok===v.n&&v.n?'g':'d';d[0].querySelector('b').textContent=v.ok+' / '+v.n}else{d[0].className=Math.abs(tong-100)<1e-6?'g':'d';d[0].querySelector('b').textContent=dhSo(tong)+' / 100'}d[3].className=loi?'d':canh?'w':'g';d[3].querySelector('b').textContent=loi?loi+' lỗi':canh?canh+' lưu ý':'Hợp lệ'}
   const b=$('#kpLuu');if(b)b.textContent=kpDirty()?'Lưu thay đổi':'Đã lưu'}
 
 async function kpAct(a,el){
@@ -10462,6 +10474,8 @@ function kpNamMoi(){
     <div class="field"><span class="lbl">Bắt đầu từ</span>
      <label class="kp-rd"><input type="radio" name="kpNg" value="mau" checked> Mẫu theo văn bản 968/HĐQT-NHCT-TC3 (thẻ điểm 2027)</label>
      ${nams.map(n=>`<label class="kp-rd"><input type="radio" name="kpNg" value="${n}"> Sao chép thẻ điểm năm ${n} (giữ chỉ tiêu, cơ chế, vị trí; xóa kế hoạch)</label>`).join('')}
+     <label class="kp-rd"><input type="radio" name="kpNg" value="vitri"> Từ file KPI cán bộ theo vị trí (Excel: dòng "Trọng số" và "% HT tối đa" của từng vị trí)</label>
+     <input type="file" id="kpNyF" accept=".xlsx,.xls" class="inp" style="padding:8px">
      <label class="kp-rd"><input type="radio" name="kpNg" value="rong"> Thẻ điểm trống</label></div>
     <p class="hint">Có văn bản giao KPI mới? Tạo thẻ trống rồi vào tab "Dữ liệu bổ sung" để Trợ lý AI đọc văn bản và dựng bản nháp.</p>
     <button class="btn" id="kpNok">Tạo bản nháp</button></div>`);
@@ -10470,6 +10484,7 @@ function kpNamMoi(){
     const g=b.querySelector('input[name=kpNg]:checked').value;let t;
     if(g==='mau'){t=kpMau2027();t.nam=nam;t.ten='Thẻ điểm KPI Chi nhánh năm '+nam}
     else if(g==='rong')t=kpRong(nam);
+    else if(g==='vitri'){const f=$('#kpNyF').files[0];if(!f){toast('Chọn file KPI theo vị trí');return}const F=await kpDocViTriFile(f);if(!F){toast('Không thấy bảng trọng số theo vị trí trong file');return}t=kpTheTuViTri(nam,F);toast('Đã đọc '+F.cols.length+' chỉ tiêu, '+F.vts.length+' vị trí')}
     else{const r=await kpApi('kpi_load',{nam:+g});if(!r.ok||!r.the){toast('Không đọc được thẻ điểm năm '+g);return}
       t=kpChuan(dhClone(r.the));t.nam=nam;t.ten='Thẻ điểm KPI Chi nhánh năm '+nam;t.keHoach={cn:{}};t.phanBo={};t.trangThai='nhap';t.phienBan=0;delete t.duyet;delete t.sua;t.vanBan={so:'',ngay:''}}
     dhOvClose();KP.nam=nam;KP.the=kpChuan(t);KP.goc='';KP.tab='the';kpRender();toast('Đã tạo bản nháp năm '+nam+'. Bấm "Lưu thay đổi" để lưu lên hệ thống.')};
@@ -10489,14 +10504,14 @@ function kpBind(root,after){root.querySelectorAll('[data-b]').forEach(el=>{
     kpSet(KP.the,p,x);kpSoft();after&&after(el,p,x)})})}
 
 /* ---------- Tab Thẻ điểm ---------- */
-function kpTab(){({the:kpTabThe,coche:kpTabCoChe,kh:kpTabKH,vt:kpTabVT,mp:kpTabMP,bs:kpTabBS}[KP.tab]||kpTabThe)()}
+function kpTab(){({the:kpTabThe,coche:kpTabCoChe,kh:kpTabKH,vt:kpTabVT,mp:kpTabMP,kt:kpTabKT,bs:kpTabBS}[KP.tab]||kpTabThe)()}
 function kpNguonTxt(c){const n=c.nguon||{};if(n.loai==='ma')return n.ma?'Mã '+n.ma:'<i>chờ gắn mã</i>';
   if(n.loai==='file')return (KP_FILE[n.file]||'File')+' · '+((KP_DO[n.file]||{})[n.do]||'')+(n.loc?' · '+esc(n.loc):'');if(n.loai==='congthuc')return n.bieuThuc?'= '+esc(n.bieuThuc):'<i>chưa có công thức</i>';return 'Nhập tay'}
 function kpTabThe(){
   const t=KP.the,ed=kpSua(),box=$('#kpTab');let prev='';
   const rows=t.chiTieu.map((c,i)=>{let h='';if(c.nhom&&c.nhom!==prev)h=`<tr class="grp"><td>${esc(c.nhomStt||'')}</td><td colspan="${ed?8:7}">${esc(c.nhom)}</td></tr>`;prev=c.nhom||'';
     return h+`<tr data-i="${i}" class="${c.kieu==='diemtru'?'tru':''}"><td>${esc(c.stt||'')}</td><td><button class="kp-lnk" data-ed="${i}">${esc(c.ten||'(chưa đặt tên)')}</button><small>${esc(c.ma)}</small></td>
-      <td>${esc(c.dvt||'')}</td><td class="r"><b>${c.kieu==='diemtru'?'–':dhSo(c.ts)}</b></td><td class="r">${c.kieu==='diemtru'?'–':dhSo((+c.tran||0)*100)+'%'}</td>
+      <td>${esc(c.dvt||'')}</td><td class="r"><b>${c.kieu==='diemtru'?'–':t.cheDo==='vitri'?'<small>theo vị trí</small>':dhSo(c.ts)}</b></td><td class="r">${c.kieu==='diemtru'?'–':dhSo((+c.tran||0)*100)+'%'}</td>
       <td><span class="kp-chip k-${c.kieu}">${KP_KIEU[c.kieu]||c.kieu}</span></td><td class="src">${kpNguonTxt(c)}</td><td>${{ngay:'Ngày',thang:'Tháng',quy:'Quý'}[c.tanSuat]||''}</td>
       ${ed?`<td class="act"><button data-up="${i}" aria-label="Lên">↑</button><button data-dn="${i}" aria-label="Xuống">↓</button><button data-del="${i}" aria-label="Xóa">✕</button></td>`:''}</tr>`}).join('');
   const tong=t.chiTieu.filter(c=>c.kieu!=='diemtru').reduce((s,c)=>s+(+c.ts||0),0);
@@ -10693,16 +10708,17 @@ async function kpNapKH(f){
 function kpTabVT(){
   const t=KP.the,ed=kpSua(),box=$('#kpTab'),cts=t.chiTieu.filter(c=>c.kieu!=='diemtru'&&(c.ap||{}).cb!==false),cbs=KP.r.cb||[];
   const ganCount=Object.values(t.ganViTri).filter(Boolean).length;
-  box.innerHTML=`<div class="stack"><div class="card"><div class="ta-top"><h2>Trọng số theo vị trí (%)</h2>${ed?'<label class="btn sm ghost" style="flex:none">Nạp thẻ điểm cán bộ năm trước<input type="file" id="kpVtF" accept=".xlsx,.xls" hidden></label><button class="btn sm ghost" id="kpVtAdd" style="flex:none">+ Vị trí</button>':''}</div>
+  box.innerHTML=`<div class="stack"><div class="card"><div class="ta-top"><h2>${KP.vtXem==='tran'?'%HT tối đa theo vị trí (%)':'Trọng số theo vị trí (%)'}</h2><div class="kp-years" role="group"><button data-vx="ts" aria-pressed="${KP.vtXem!=='tran'}">Trọng số</button><button data-vx="tran" aria-pressed="${KP.vtXem==='tran'}">%HT tối đa</button></div>${ed?'<label class="btn sm ghost" style="flex:none">Nạp thẻ điểm cán bộ năm trước<input type="file" id="kpVtF" accept=".xlsx,.xls" hidden></label><button class="btn sm ghost" id="kpVtAdd" style="flex:none">+ Vị trí</button>':''}</div>
     <p class="hint">Mỗi vị trí một bộ trọng số, tổng 100. Nạp file KPI cán bộ năm trước để lấy 36 vị trí làm điểm xuất phát; chỉ tiêu khác tên sẽ được hỏi ghép cột.</p>
     ${t.viTri.length?`<div class="kp-scroll"><table class="kp-t mx"><thead><tr><th class="st">Vị trí</th>${cts.map(c=>`<th class="r" title="${esc(c.ten)}">${esc(c.ma)}</th>`).join('')}<th class="r">Tổng</th>${ed?'<th></th>':''}</tr></thead>
-     <tbody>${t.viTri.map((v,i)=>{v.ts=v.ts||{};const s=Object.values(v.ts).reduce((a,x)=>a+(+x||0),0);return `<tr><td class="st"><input class="kp-in" data-b="viTri.${i}.ten"></td>${cts.map(c=>`<td><input class="kp-in r n" data-b="viTri.${i}.ts.${c.ma}" data-t="nnum"></td>`).join('')}<td class="r ${Math.abs(s-100)>0.01?'kp-lech':''}" data-sum="${i}">${dhSo(s)}</td>${ed?`<td><button class="kp-x" data-rmv="${i}">✕</button></td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<p class="hint">Chưa có vị trí.</p>'}</div>
+     <tbody>${t.viTri.map((v,i)=>{v.ts=v.ts||{};const s=Object.values(v.ts).reduce((a,x)=>a+(+x||0),0);return `<tr><td class="st"><input class="kp-in" data-b="viTri.${i}.ten"></td>${cts.map(c=>KP.vtXem==='tran'?`<td><input class="kp-in r n" data-b="viTri.${i}.tran.${c.ma}" data-t="pct" placeholder="${dhSo((+c.tran||1)*100)}"></td>`:`<td><input class="kp-in r n" data-b="viTri.${i}.ts.${c.ma}" data-t="nnum"></td>`).join('')}<td class="r ${Math.abs(s-100)>0.01?'kp-lech':''}" data-sum="${i}">${dhSo(s)}</td>${ed?`<td><button class="kp-x" data-rmv="${i}">✕</button></td>`:''}</tr>`}).join('')}</tbody></table></div>`:'<p class="hint">Chưa có vị trí.</p>'}</div>
    <div class="card"><div class="ta-top"><h2>Gán cán bộ vào vị trí</h2>${ed&&t.viTri.length&&cbs.length?'<button class="btn sm ghost" id="kpGoiY" style="flex:none">Gợi ý theo vai trò & phòng</button>':''}</div>
     <p class="hint">${cbs.length?'Đã gán '+ganCount+'/'+cbs.length+' cán bộ. ':''}User AD lấy từ sheet CanBo – dùng để ghép số liệu cán bộ trong file Tổng hợp chỉ tiêu theo cán bộ.</p>
     ${cbs.length?`<input class="inp" id="kpCbTim" placeholder="Tìm cán bộ, phòng, vai trò" style="min-height:42px"><div class="kp-scroll" style="max-height:460px"><table class="kp-t"><thead><tr><th>Cán bộ</th><th>Phòng/Ban</th><th>Vai trò</th><th>User AD</th><th>Vị trí KPI</th></tr></thead><tbody id="kpCbB">
     ${cbs.map(u=>`<tr data-s="${esc(dhKd(u.ten+' '+u.pb+' '+u.vt+' '+u.ad))}"><td>${esc(u.ten)}</td><td>${esc(u.pb)}</td><td>${esc(u.vt)}</td><td>${u.ad?esc(u.ad):'<span class="kp-lech">thiếu</span>'}</td><td><select class="kp-in" data-b="ganViTri.${u.id}"><option value="">—</option>${t.viTri.map(v=>`<option>${esc(v.ten)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">Danh sách cán bộ chỉ hiện với cán bộ tổng hợp / quản trị.</p>'}</div></div>`;
   kpBind(box,(el,p)=>{const m=/^viTri\.(\d+)\.ts\./.exec(p);if(m){const v=t.viTri[+m[1]],s=Object.values(v.ts).reduce((a,x)=>a+(+x||0),0),td=box.querySelector(`[data-sum="${m[1]}"]`);td.textContent=dhSo(s);td.classList.toggle('kp-lech',Math.abs(s-100)>0.01)}});
-  const ad=$('#kpVtAdd');if(ad)ad.onclick=()=>{t.viTri.push({ten:'Vị trí '+(t.viTri.length+1),ts:{}});kpRender()};
+  const ad=$('#kpVtAdd');if(ad)ad.onclick=()=>{t.viTri.push({ten:'Vị trí '+(t.viTri.length+1),ts:{},tran:{}});kpRender()};
+  box.querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{KP.vtXem=b.dataset.vx;kpTabVT()});
   box.querySelectorAll('[data-rmv]').forEach(b=>b.onclick=()=>{if(confirm('Xóa vị trí "'+t.viTri[+b.dataset.rmv].ten+'"?')){t.viTri.splice(+b.dataset.rmv,1);kpRender()}});
   const fi=$('#kpVtF');if(fi)fi.onchange=()=>{if(fi.files[0])kpNapViTri(fi.files[0]);fi.value=''};
   const tim=$('#kpCbTim');if(tim)tim.oninput=()=>{const q=dhKd(tim.value);box.querySelectorAll('#kpCbB tr').forEach(r=>r.hidden=q&&!r.dataset.s.includes(q))};
@@ -10714,13 +10730,7 @@ function kpGoiYViTri(u,vts){
   const vt=dhKd(u.vt),pb=dhKd(u.pb),tok=new Set([...viet(u.vt),...viet(u.pb),vt.includes('truong phong')?'tp':'',vt.includes('pho phong')?'pp':'',vt.includes('giao dich vien')||vt==='gdv'?'gdv':'',/pgd/.test(pb)?'pgd':'',/qhkh|quan he/.test(vt)?'cbqh':''].filter(Boolean));
   let best=null,bs=0;vts.forEach(v=>{const w=dhKd(v.ten).split(' ');const s=w.filter(x=>tok.has(x)).length/w.length;if(s>bs){bs=s;best=v.ten}});return bs>=0.5?best:null}
 async function kpNapViTri(f){
-  const X=await dhXlsx(),t=KP.the,wb=X.read(await f.arrayBuffer(),{type:'array'});let found=null;
-  for(const sn of wb.SheetNames){const a=X.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
-    const rs=[];a.forEach((r,i)=>{if(r.slice(0,4).some(x=>dhKd(x)==='trong so'))rs.push(i)});if(rs.length<3)continue;
-    let h=rs[0]-1;while(h>=0&&a[h].filter(x=>typeof x==='string'&&x.trim().length>3).length<5)h--;if(h<0)continue;
-    const vc=a[rs[0]].findIndex(x=>dhKd(x)==='trong so'),nameCol=a[rs[0]].findIndex((x,j)=>j!==vc&&typeof x==='string'&&x.trim());
-    const cols=[];a[h].forEach((x,j)=>{if(j>vc&&String(x).trim())cols.push({j,ten:String(x).trim()})});
-    found={sn,vts:rs.map(i=>({ten:String(a[i][nameCol>=0?nameCol:0]).trim(),v:cols.map(c=>{const n=typeof a[i][c.j]==='number'?a[i][c.j]:dhDoc(a[i][c.j]);return n})})).filter(x=>x.ten),cols};break}
+  const t=KP.the,found=await kpDocViTriFile(f);
   if(!found){toast('Không thấy bảng trọng số theo vị trí (dòng "Trọng số") trong file.');return}
   const cts=t.chiTieu.filter(c=>c.kieu!=='diemtru');
   const guess=ten=>{const a=new Set(dhKd(ten).split(' '));let b='',bs=0;cts.forEach(c=>{const w=dhKd(c.ten).split(' ');const s=w.filter(x=>a.has(x)).length/Math.max(w.length,a.size);if(s>bs){bs=s;b=c.ma}});return bs>=0.45?b:''};
@@ -10729,8 +10739,8 @@ async function kpNapViTri(f){
     <div class="kp-scroll" style="max-height:52vh"><table class="kp-t"><thead><tr><th>Cột trong file</th><th>Chỉ tiêu năm ${t.nam}</th></tr></thead><tbody>${found.cols.map((c,j)=>`<tr><td>${esc(c.ten)}</td><td><select class="kp-in" data-j="${j}"><option value="">— bỏ qua —</option>${cts.map(x=>`<option value="${x.ma}"${map[j]===x.ma?' selected':''}>${esc(x.ma+' · '+x.ten)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
     <label class="kp-rd"><input type="checkbox" id="kpVtThay" checked> Thay toàn bộ danh sách vị trí hiện có</label><button class="btn" id="kpVtOk">Nạp ${found.vts.length} vị trí</button></div>`,true);
   b.querySelector('#kpVtOk').onclick=()=>{b.querySelectorAll('[data-j]').forEach(s=>map[+s.dataset.j]=s.value);
-    const vts=found.vts.map(v=>{const ts={};v.v.forEach((x,j)=>{if(map[j]&&x)ts[map[j]]=(ts[map[j]]||0)+x});return {ten:v.ten,ts}});
-    if(b.querySelector('#kpVtThay').checked)t.viTri=vts;else t.viTri=t.viTri.concat(vts);dhOvClose();kpRender();toast('Đã nạp '+vts.length+' vị trí – trọng số có thể chưa đủ 100 vì thẻ điểm năm mới có chỉ tiêu khác, kiểm tra cột Tổng')};
+    const vts=found.vts.map(v=>{const ts={},tran={};v.ts.forEach((x,j)=>{if(map[j]&&x)ts[map[j]]=(ts[map[j]]||0)+x});v.tran.forEach((x,j)=>{if(map[j]&&x!=null)tran[map[j]]=x});return {ten:v.ten,ts,tran}});
+    if(b.querySelector('#kpVtThay').checked)t.viTri=vts;else t.viTri=t.viTri.concat(vts);dhOvClose();kpRender();toast('Đã nạp '+vts.length+' vị trí (trọng số và %HT tối đa) – kiểm tra cột Tổng')};
 }
 
 /* ---------- Tab Mô phỏng ---------- */
@@ -10840,6 +10850,160 @@ async function kpXuatExcel(){
   if(t.viTri.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Vị trí'].concat(cts.map(c=>c.ma),['Tổng'])].concat(t.viTri.map(v=>[v.ten].concat(cts.map(c=>(v.ts||{})[c.ma]??''),[Object.values(v.ts||{}).reduce((a,x)=>a+(+x||0),0)])))),'ViTri');
   dhTai('The_diem_KPI_'+t.nam+'_v'+(t.phienBan||0)+'.xlsx',new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]));
 }
+
+/* ---------- Thẻ điểm theo vị trí (mẫu KPI cán bộ 2026) ---------- */
+/** Mã chỉ tiêu tự sinh từ tên: chữ đầu các từ, in hoa, không dấu */
+function kpMaTuTen(ten,dung){const w=dhKd(String(ten).replace(/\(.*?\)/g,' ')).split(' ').filter(x=>x&&!['va','cua','cho','tu','do','cac','gom','trong','nam','so','luong'].includes(x));
+  let m=(w.map(x=>/^\d+$/.test(x)?x:x[0]).join('').toUpperCase()||'CT').slice(0,8),k=m,i=2;while(dung.has(k))k=m+(i++);dung.add(k);return k}
+/** Đọc bảng trọng số theo vị trí: dòng "Trọng số" và dòng "% HT tối đa" của từng vị trí */
+async function kpDocViTriFile(f){
+  const X=await dhXlsx(),wb=X.read(await f.arrayBuffer(),{type:'array'});
+  for(const sn of wb.SheetNames){const a=X.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
+    const loai=r=>{for(const x of r.slice(0,4)){const k=dhKd(x);if(k==='trong so')return 'ts';if(/^ht toi da$/.test(k))return 'tran'}return ''};
+    const rs=[];a.forEach((r,i)=>{const l=loai(r);if(l)rs.push({i,l})});if(rs.filter(x=>x.l==='ts').length<3)continue;
+    const r0=rs[0].i;let h=r0-1;while(h>=0&&a[h].filter(x=>typeof x==='string'&&x.trim().length>3).length<5)h--;if(h<0)continue;
+    const vc=a[r0].findIndex(x=>dhKd(x)==='trong so'),nameCol=a[r0].findIndex((x,j)=>j!==vc&&typeof x==='string'&&x.trim());
+    const cols=[];a[h].forEach((x,j)=>{if(j>vc&&String(x).trim()&&!/^(diem|tong diem|diem chot|diem cong tru)$/.test(dhKd(x)))cols.push({j,ten:String(x).trim()})});
+    const so=v=>typeof v==='number'?v:dhDoc(v),vts=new Map();
+    rs.forEach(({i,l})=>{const ten=String(a[i][nameCol>=0?nameCol:0]).trim();if(!ten)return;const o=vts.get(dhKd(ten))||{ten,ts:[],tran:[]};o[l]=cols.map(c=>so(a[i][c.j]));vts.set(dhKd(ten),o)});
+    return {sn,cols,vts:[...vts.values()]}}
+  return null}
+function kpTheTuViTri(nam,F){
+  const dung=new Set(),cts=F.cols.map((c,j)=>{const trs=F.vts.map(v=>v.tran[j]).filter(x=>x!=null);return {stt:String(j+1),nhomStt:'',nhom:'',ma:kpMaTuTen(c.ten,dung),ten:c.ten,dvt:'',ts:0,tran:trs.length?Math.max(...trs):1,kieu:'tyle',nguon:{loai:'ma',ma:'',truong:'thNgay',heSo:1},tanSuat:'thang',ky:'quy',ap:{cn:false,pb:true,cb:true},dauMoi:'',ghiChu:''}});
+  const t=kpRong(nam);t.cheDo='vitri';t.ten='Thẻ điểm KPI cán bộ theo vị trí năm '+nam;t.chiTieu=cts;
+  t.viTri=F.vts.map(v=>{const ts={},tran={};cts.forEach((c,j)=>{if(v.ts[j])ts[c.ma]=v.ts[j];if(v.tran[j]!=null)tran[c.ma]=v.tran[j]});return {ten:v.ten,ts,tran}});
+  t.chotCB={heSo:1.1,diemCN:null};return t}
+const kpTongVT=t=>{const n=t.viTri.length,ok=t.viTri.filter(v=>Math.abs(Object.values(v.ts||{}).reduce((a,x)=>a+(+x||0),0)-100)<0.01).length;return {n,ok}};
+
+/* ---------- Tab Kiểm thử dữ liệu: chấm lại bằng hệ thống, đối chiếu bảng KPI Excel và dữ liệu SMP ---------- */
+function kpNorm(s){return dhKd(s).replace(/\s+/g,' ')}
+/** Đọc bảng KPI cán bộ Excel (sheet Chỉ tiêu, Thực hiện, Điểm) – chỉ trên máy */
+async function kpKtDoc(f){
+  const X=await dhXlsx(),wb=X.read(await f.arrayBuffer(),{type:'array'}),t=KP.the;
+  const sh=re=>{const n=wb.SheetNames.filter(x=>re.test(kpNorm(x))&&!/[+±]/.test(x)).sort((a,b)=>a.length-b.length)[0];return n?X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}):null};
+  const KH=sh(/^chi tieu$/),TH=sh(/^thuc hien$/),D=sh(/^diem$/);if(!KH||!TH)throw new Error('Không thấy sheet "Chỉ tiêu" và "Thực hiện" trong file.');
+  const ctBy=new Map(t.chiTieu.map(c=>[kpNorm(c.ten),c.ma]));
+  const mapCols=hdr=>hdr.map(x=>{const k=kpNorm(x);if(!k)return null;if(ctBy.has(k))return ctBy.get(k);let b=null,bs=0;t.chiTieu.forEach(c=>{const A=new Set(kpNorm(c.ten).split(' ')),B=k.split(' ');const s=B.filter(w=>A.has(w)).length/Math.max(A.size,B.length);if(s>bs){bs=s;b=c.ma}});return bs>=0.85?b:null});
+  const docSo=(A)=>{const h=A.findIndex(r=>r.filter(x=>typeof x==='string'&&x.trim().length>3).length>=8);const cm=mapCols(A[h]);const m=new Map();
+    for(let i=h+1;i<A.length;i++){const r=A[i],ten=String(r[0]).trim();if(!ten||/trong so|ht toi da/.test(kpNorm(r[1])))continue;const o={};cm.forEach((ma,j)=>{if(ma&&r[j]!==''&&r[j]!=null){const v=typeof r[j]==='number'?r[j]:dhDoc(r[j]);if(v!=null)o[ma]=v}});
+      const k=kpNorm(ten)+'|'+kpNorm(r[1]);if(!m.has(k))m.set(k,{ten,pb:String(r[1]).trim(),cv:String(r[2]).trim(),v:o})}return {m,cot:cm.filter(Boolean).length}};
+  const kh=docSo(KH),th=docSo(TH),ds=[];let diemCN=null;
+  if(D){const h=D.findIndex(r=>r.filter(x=>typeof x==='string'&&x.trim().length>3).length>=8),H=D[h],cm=mapCols(H);
+    H.forEach((x,j)=>{if(/ln truoc|diem chi nhanh|diem cn/.test(kpNorm(x))&&typeof H[j+1]==='number')diemCN=H[j+1]});
+    const ci=re=>H.findIndex(x=>re.test(kpNorm(x)));const cCT=ci(/^diem cong tru$/),cTong=ci(/^tong diem$/),cChot=ci(/^diem chot$/);
+    const vtSet=new Set(t.viTri.map(v=>kpNorm(v.ten)));
+    for(let i=h+1;i<D.length;i++){const r=D[i],ten=String(r[0]).trim(),pb=String(r[1]).trim();if(!ten||/trong so|ht toi da/.test(kpNorm(pb))||vtSet.has(kpNorm(ten)))continue;
+      let vt='';for(let j=2;j<5;j++){if(vtSet.has(kpNorm(r[j]))){vt=String(r[j]).trim();break}}if(!vt)continue;
+      const d={};cm.forEach((ma,j)=>{if(ma&&typeof r[j]==='number')d[ma]=r[j]});const k=kpNorm(ten)+'|'+kpNorm(pb);
+      ds.push({ten,pb,cv:String(r[2]).trim(),vt,d,ct:cCT>=0?+r[cCT]||0:0,tong:cTong>=0?+r[cTong]:null,chot:cChot>=0?+r[cChot]:null,kh:(kh.m.get(k)||{}).v||{},th:(th.m.get(k)||{}).v||{}})}}
+  else kh.m.forEach((o,k)=>ds.push({ten:o.ten,pb:o.pb,cv:o.cv,vt:'',d:{},ct:0,tong:null,chot:null,kh:o.v,th:(th.m.get(k)||{}).v||{}}));
+  // ghép cán bộ hệ thống theo họ tên (ưu tiên cùng phòng)
+  const cbs=KP.r.cb||[];ds.forEach(p=>{const c=cbs.filter(u=>kpNorm(u.ten)===kpNorm(p.ten));p.u=c.find(u=>kpNorm(u.pb)===kpNorm(p.pb))||c[0]||null});
+  return {ten:f.name,ds,diemCN,cotKH:kh.cot,cotTH:th.cot,coDiem:!!D}}
+async function kpKtSmp(){const r=await kpApi('kpi_th',{});if(!r.ok){toast(r.message||'Chưa lấy được dữ liệu SMP');return null}
+  const cb=new Map(),pb=new Map();(r.cb||[]).forEach(([p,ad,ma,nt,tt,ng])=>{const k=String(ad).toUpperCase();let o=cb.get(k);if(!o)cb.set(k,o={});const a=o[ma]=o[ma]||[0,0,0];[nt,tt,ng].forEach((x,i)=>a[i]+=+x||0)});
+  (r.pb||[]).forEach(([p,ma,nt,tt,ng])=>{let o=pb.get(p);if(!o)pb.set(p,o={});o[ma]=[+nt||0,+tt||0,+ng||0]});
+  const cbPb=new Map();(r.cb||[]).forEach(([p,ad,ma,nt,tt,ng])=>{const k=p+'\u001f'+ma;const a=cbPb.get(k)||[0,0,0];[nt,tt,ng].forEach((x,i)=>a[i]+=+x||0);cbPb.set(k,a)});
+  return {ngay:r.ngay,ngayPb:r.ngayPb,cb,pb,cbPb,dm:r.dm||[],nAd:cb.size}}
+const KP_TRUONG={thNgay:2,thThang:1,thNam:0};
+function kpKtThSmp(K,c,ad){const n=c.nguon||{};if(n.loai!=='ma'||!n.ma||!ad)return null;const o=K.smp.cb.get(String(ad).toUpperCase());if(!o)return null;
+  let s=0,co=false;String(n.ma).split(/[+,]/).map(x=>x.trim()).filter(Boolean).forEach(m=>{const a=o[m];if(a){s+=a[KP_TRUONG[n.truong||'thNgay']];co=true}});return co?s*(+n.heSo||1):null}
+/** Tự ghép mã SMP cho từng chỉ tiêu: so số thực hiện SMP với cột Thực hiện của Excel (tỷ lệ khớp, tương quan, hệ số đơn vị) + độ giống tên.
+ *  Mỗi mã chỉ ghép cho 1 chỉ tiêu; chỉ nhận khi khớp số ≥ 60%, hoặc tương quan ≥ 0,95 và tên gần giống, hoặc tên rất giống. */
+function kpKtTuGhep(){
+  const K=KP.kt,t=KP.the;if(!K.smp)return 0;const dm=K.smp.dm,ds=(K.x&&K.x.ds||[]).filter(p=>p.u&&p.u.ad&&K.smp.cb.has(String(p.u.ad).toUpperCase()));
+  const daGhep=new Set();t.chiTieu.forEach(c=>{const m=c.nguon&&c.nguon.ma;if(m)String(m).split(/[+,]/).forEach(x=>daGhep.add(x.trim()))});
+  const ung=[];
+  t.chiTieu.filter(c=>c.kieu!=='diemtru'&&!(c.nguon&&c.nguon.ma)).forEach(c=>{const A=new Set(kpNorm(c.ten).split(' '));
+    dm.forEach(([ma,ten])=>{if(daGhep.has(ma))return;const B=kpNorm(ten).split(' '),tenS=B.filter(w=>A.has(w)).length/Math.max(A.size,B.length);
+      let tot=null;for(const tr of ['thNgay','thThang','thNam']){const xs=[],ys=[];ds.forEach(p=>{const y=p.th[c.ma],a=(K.smp.cb.get(String(p.u.ad).toUpperCase())||{})[ma];if(y&&a){xs.push(a[KP_TRUONG[tr]]);ys.push(y)}});
+        let r=0,hs=1,khop=0;if(xs.length>=5){const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;let sxy=0,sxx=0,syy=0;xs.forEach((x,i)=>{sxy+=(x-mx)*(ys[i]-my);sxx+=(x-mx)**2;syy+=(ys[i]-my)**2});r=sxx&&syy?sxy/Math.sqrt(sxx*syy):0;
+          const rt=xs.map((x,i)=>x?ys[i]/x:null).filter(v=>v&&isFinite(v)).sort((a,b)=>a-b);if(rt.length)hs=Math.pow(10,Math.round(Math.log10(Math.abs(rt[rt.length>>1]))));
+          khop=xs.filter((x,i)=>Math.abs(x*hs-ys[i])<=Math.max(Math.abs(ys[i])*0.01,0.01)).length/xs.length}
+        const sc=khop*0.5+Math.max(r,0)*0.3+tenS*0.2;if(!tot||sc>tot.sc)tot={sc,c,ma,tr,hs,r,khop,n:xs.length,tenS}}
+      if(tot&&(tot.khop>=0.6||(tot.r>=0.95&&tot.tenS>=0.4)||tot.tenS>=0.75))ung.push(tot)})});
+  ung.sort((a,b)=>b.sc-a.sc);const xong=new Set();let n=0;
+  ung.forEach(u=>{if(xong.has(u.c.ma)||daGhep.has(u.ma))return;xong.add(u.c.ma);daGhep.add(u.ma);
+    u.c.nguon={loai:'ma',ma:u.ma,truong:u.tr,heSo:u.hs,tuGhep:{r:Math.round(u.r*1000)/1000,n:u.n,khop:Math.round(u.khop*100)}};n++});
+  return n}
+function kpKtChay(){
+  const K=KP.kt,t=KP.the,kq={may:[],th:[],cheo:[],ad:{khongCo:[],thieu:[]}},vtBy=new Map(t.viTri.map(v=>[kpNorm(v.ten),v])),cot=t.chiTieu.filter(c=>c.kieu!=='diemtru');
+  const opt=p=>({congTru:p.ct,diemCN:K.x&&K.x.diemCN!=null?K.x.diemCN:(t.chotCB||{}).diemCN,heSoChot:(t.chotCB||{}).heSo});
+  if(K.x)K.x.ds.forEach(p=>{const vt=vtBy.get(kpNorm(p.vt));if(!vt){kq.may.push({p,loi:'Không có vị trí "'+p.vt+'" trong thẻ điểm'});return}
+    const so={};cot.forEach(c=>so[c.ma]={kh:p.kh[c.ma]||0,th:p.th[c.ma]||0});const r=KPI.tinhCanBo(t,vt,so,opt(p));
+    const lech=cot.filter(c=>p.d[c.ma]!=null&&Math.abs((r.kq[c.ma]||{diem:0}).diem-p.d[c.ma])>1e-6).map(c=>c.ma);
+    const o={p,r,lech,dT:p.tong!=null?r.tong-p.tong:null,dC:p.chot!=null?r.chot-p.chot:null};
+    // chấm bằng thực hiện SMP (nếu có)
+    if(K.smp&&p.u&&p.u.ad){const so2={};let co=0;cot.forEach(c=>{const v=kpKtThSmp(K,c,p.u.ad);so2[c.ma]={kh:p.kh[c.ma]||0,th:v==null?(p.th[c.ma]||0):v};if(v!=null)co++});o.rSmp=KPI.tinhCanBo(t,vt,so2,opt(p));o.coSmp=co}
+    kq.may.push(o)});
+  // thực hiện SMP so với Excel theo chỉ tiêu
+  if(K.smp&&K.x)cot.forEach(c=>{const n0=c.nguon||{};if(!n0.ma){kq.th.push({c,chuaGhep:true});return}let n=0,khop=0,max=0,vd=null;
+    K.x.ds.forEach(p=>{const y=p.th[c.ma];if(y==null||!p.u||!p.u.ad)return;const x=kpKtThSmp(K,c,p.u.ad);if(x==null)return;n++;const e=Math.abs(x-y)/Math.max(Math.abs(y),1e-9);if(e<=0.005||Math.abs(x-y)<0.01)khop++;else if(e>max){max=e;vd={ten:p.ten,smp:x,xl:y}}});
+    kq.th.push({c,n,khop,max,vd})});
+  // kiểm tra chéo: tổng cán bộ theo phòng so với file theo phòng
+  if(K.smp){const dvt=new Map(K.smp.dm.map(d=>[d[0],d[3]]));K.smp.cbPb.forEach((a,k)=>{const[p,ma]=k.split('\u001f');const b=(K.smp.pb.get(p)||{})[ma];if(!b||/%/.test(dvt.get(ma)||''))return;
+      const e=Math.abs(a[2]-b[2])/Math.max(Math.abs(b[2]),1);if(e>0.005)kq.cheo.push({p,ma,ten:(K.smp.dm.find(d=>d[0]===ma)||[])[1]||'',cb:a[2],pb:b[2],e})});kq.cheo.sort((x,y)=>y.e-x.e);
+    const adCb=new Set((KP.r.cb||[]).map(u=>String(u.ad||'').toUpperCase()).filter(Boolean));K.smp.cb.forEach((o,ad)=>{if(ad&&!adCb.has(ad))kq.ad.khongCo.push(ad)});
+    (KP.r.cb||[]).forEach(u=>{if(!u.ad)kq.ad.thieu.push(u);});}
+  K.kq=kq;K.luc=new Date().toLocaleString('vi-VN');
+}
+function kpKtTomTat(){const x=KP.kt.x,co=x.ds.filter(p=>p.u).length,vtBy=new Set(KP.the.viTri.map(v=>kpNorm(v.ten)));const thieuVt=[...new Set(x.ds.filter(p=>p.vt&&!vtBy.has(kpNorm(p.vt))).map(p=>p.vt))];
+  return `<ul class="kp-tl"><li>${esc(x.ten)}: <b>${x.ds.length}</b> cán bộ, ${x.cotKH} cột kế hoạch, ${x.cotTH} cột thực hiện${x.coDiem?', có sheet Điểm':''}${x.diemCN!=null?', điểm chi nhánh '+dhSo(x.diemCN,2):''}.</li>
+   <li class="${co<x.ds.length?'no':'ok'}">Ghép được ${co}/${x.ds.length} cán bộ với sheet CanBo theo họ tên${co<x.ds.length?' – chưa ghép: '+esc(x.ds.filter(p=>!p.u).slice(0,8).map(p=>p.ten).join(', '))+(x.ds.length-co>8?'…':''):''}.</li>
+   ${thieuVt.length?`<li class="no">Vị trí chưa có trong thẻ điểm: ${esc(thieuVt.join(', '))}</li>`:''}</ul>
+   ${kpSua()?'<button class="btn sm ghost" id="kpKtLuuKH" style="margin-top:8px">Lưu kế hoạch và vị trí của cán bộ đã ghép vào thẻ điểm năm '+KP.the.nam+'</button>':''}`}
+function kpKtSmpHtml(){const K=KP.kt,s=K.smp,t=KP.the,ed=kpSua(),dm=s.dm,cot=t.chiTieu.filter(c=>c.kieu!=='diemtru');
+  return `<p class="hint">Theo cán bộ: ngày ${dhNgayVN(s.ngay)||'?'} · ${s.nAd} User AD · ${dm.length} mã chỉ tiêu${s.ngayPb?' · Theo phòng: ngày '+dhNgayVN(s.ngayPb):''}.${K.x?'':' Nạp bảng KPI Excel ở bước 1 để hệ thống tự ghép mã theo số liệu.'}</p>
+   ${ed?`<div class="kp-add"><button class="btn sm ghost" id="kpKtGhep">Tự ghép mã chưa ghép (theo số liệu + tên)</button><button class="btn sm ghost" id="kpKtBo">Bỏ ghép tất cả</button></div>`:''}
+   <div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th style="width:32%">Chỉ tiêu</th><th>Mã SMP (nhiều mã: A+B)</th><th>Cột</th><th class="r">Hệ số</th><th>Độ khớp</th></tr></thead><tbody>
+   ${cot.map(c=>{const i=t.chiTieu.indexOf(c),n=c.nguon||{};return `<tr><td>${esc(c.ten)}<small>${esc(c.ma)}</small></td><td><input class="kp-in" data-b="chiTieu.${i}.nguon.ma" list="kpDmS" placeholder="chưa ghép"></td>
+     <td><select class="kp-in" data-b="chiTieu.${i}.nguon.truong"><option value="thNgay">TH ngày</option><option value="thThang">TH tháng trước</option><option value="thNam">TH năm trước</option></select></td><td><input class="kp-in r n" data-b="chiTieu.${i}.nguon.heSo" data-t="nnum"></td>
+     <td class="hint">${n.tuGhep?(n.tuGhep.khop!=null?n.tuGhep.khop+'% khớp · ':'')+'r = '+dhSo(n.tuGhep.r,3)+' · '+n.tuGhep.n+' CB':''}</td></tr>`}).join('')}</tbody></table>
+   <datalist id="kpDmS">${dm.map(d=>`<option value="${esc(d[0])}">${esc(d[1])} (${esc(d[3]||'')})</option>`).join('')}</datalist></div>`}
+function kpKtKqHtml(){const K=KP.kt,q=K.kq,cot=KP.the.chiTieu;const may=q.may.filter(o=>o.r),loi=q.may.filter(o=>o.loi),khop=may.filter(o=>!o.lech.length&&(o.dT==null||Math.abs(o.dT)<1e-6)&&(o.dC==null||Math.abs(o.dC)<1e-6)).length;
+  const thG=q.th.filter(x=>!x.chuaGhep),thK=thG.filter(x=>x.n&&x.khop===x.n).length,f2=n=>dhSo(n,2);
+  return `<p class="hint">Chạy lúc ${esc(K.luc)}.</p><div class="kp-tiles">
+   <div class="${!K.x?'':khop===may.length&&!loi.length?'g':'d'}"><small>Bộ máy chấm lại bảng Excel</small><b>${K.x?khop+' / '+q.may.length:'–'}</b></div>
+   <div class="${!thG.length?'':thK===thG.length?'g':'w'}"><small>Chỉ tiêu đã ghép mã: TH SMP khớp Excel${q.th.length-thG.length?' (chưa ghép '+(q.th.length-thG.length)+')':''}</small><b>${thG.length?thK+' / '+thG.length:'–'}</b></div>
+   <div class="${q.cheo.length?'w':'g'}"><small>Tổng cán bộ ≠ số phòng</small><b>${K.smp?q.cheo.length+' cặp':'–'}</b></div>
+   <div class="${q.ad.khongCo.length||q.ad.thieu.length?'w':'g'}"><small>User AD cần xử lý</small><b>${K.smp?q.ad.khongCo.length+q.ad.thieu.length:'–'}</b></div></div>
+   ${K.x?`<b class="kp-sub">Điểm cán bộ: hệ thống so với Excel</b><div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th>Cán bộ</th><th>Vị trí</th><th class="r">Tổng Excel</th><th class="r">Tổng hệ thống</th><th class="r">Chốt Excel</th><th class="r">Chốt hệ thống</th>${K.smp?'<th class="r">Điểm theo TH SMP</th>':''}<th>Ghi chú</th></tr></thead><tbody>
+    ${q.may.map(o=>o.loi?`<tr><td>${esc(o.p.ten)}</td><td>${esc(o.p.vt)}</td><td colspan="${K.smp?6:5}" class="kp-lech">${esc(o.loi)}</td></tr>`:`<tr><td>${esc(o.p.ten)}</td><td>${esc(o.p.vt)}</td><td class="r">${o.p.tong==null?'–':f2(o.p.tong)}</td><td class="r">${f2(o.r.tong)}</td><td class="r">${o.p.chot==null?'–':f2(o.p.chot)}</td><td class="r">${f2(o.r.chot)}</td>${K.smp?`<td class="r">${o.rSmp?f2(o.rSmp.tong)+(o.coSmp<cot.length?' <small>('+o.coSmp+' CT)</small>':''):'<small>không có AD</small>'}</td>`:''}
+     <td class="${o.lech.length||(o.dT&&Math.abs(o.dT)>1e-6)?'kp-lech':'kp-ok'}">${o.lech.length?'Lệch: '+esc(o.lech.join(', ')):o.dT&&Math.abs(o.dT)>1e-6?'Lệch tổng '+f2(o.dT):'Khớp'}</td></tr>`).join('')}</tbody></table></div>`:''}
+   ${q.th.length?`<b class="kp-sub">Thực hiện từ SMP so với cột Thực hiện của Excel (lệch ≤ 0,5% coi là khớp)</b><div class="kp-scroll"><table class="kp-t"><thead><tr><th>Chỉ tiêu</th><th>Mã SMP</th><th class="r">Cán bộ so được</th><th class="r">Khớp</th><th>Lệch lớn nhất</th></tr></thead><tbody>
+    ${q.th.map(x=>`<tr><td>${esc(x.c.ten)}</td><td>${esc((x.c.nguon||{}).ma||'')}</td>${x.chuaGhep?'<td colspan="3" class="hint">Chưa ghép mã</td>':`<td class="r">${x.n}</td><td class="r ${x.n&&x.khop===x.n?'kp-ok':'kp-lech'}">${x.khop}</td><td class="hint">${x.vd?esc(x.vd.ten)+': SMP '+dhSo(x.vd.smp)+' / Excel '+dhSo(x.vd.xl)+' ('+dhSo(x.max*100,1)+'%)':''}</td>`}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">Bảng KPI Excel chốt ở một ngày (VD 30/09), dữ liệu SMP là ngày nạp gần nhất – muốn khớp tuyệt đối thì tải báo cáo SMP đúng ngày chốt của bảng Excel.</p>`:''}
+   ${q.cheo.length?`<b class="kp-sub">Tổng các cán bộ khác số liệu theo phòng (${q.cheo.length} cặp, 30 cặp lệch nhiều nhất)</b><div class="kp-scroll"><table class="kp-t"><thead><tr><th>Phòng</th><th>Mã</th><th>Chỉ tiêu</th><th class="r">Σ cán bộ</th><th class="r">File theo phòng</th><th class="r">Lệch</th></tr></thead><tbody>
+    ${q.cheo.slice(0,30).map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.ma)}</td><td>${esc(x.ten)}</td><td class="r">${dhSo(x.cb)}</td><td class="r">${dhSo(x.pb)}</td><td class="r">${dhSo(x.e*100,1)}%</td></tr>`).join('')}</tbody></table></div><p class="hint">Chỉ tiêu đếm khách hàng có thể lệch do 1 khách hàng ghi nhận cho nhiều cán bộ – cần xem từng mã.</p>`:''}
+   ${q.ad.khongCo.length||q.ad.thieu.length?`<b class="kp-sub">User AD</b><ul class="kp-tl">${q.ad.khongCo.length?`<li class="no">${q.ad.khongCo.length} User AD có trong SMP nhưng không có ở sheet CanBo: ${esc(q.ad.khongCo.slice(0,20).join(', '))}${q.ad.khongCo.length>20?'…':''}</li>`:''}${q.ad.thieu.length?`<li class="no">${q.ad.thieu.length} cán bộ chưa khai User AD ở sheet CanBo: ${esc(q.ad.thieu.slice(0,15).map(u=>u.ten).join(', '))}${q.ad.thieu.length>15?'…':''}</li>`:''}</ul>`:''}`}
+function kpTabKT(){
+  const t=KP.the,box=$('#kpTab'),K=KP.kt=KP.kt&&KP.kt.nam===t.nam?KP.kt:{nam:t.nam},vt=kpTongVT(t);
+  box.innerHTML=`<div class="stack"><div class="card"><p class="hint" style="margin:0">Kiểm thử trước khi dùng thẻ điểm: (1) hệ thống chấm lại bảng KPI Excel đã chấm tay để kiểm tra trọng số, %HT tối đa, cách tính; (2) ghép chỉ tiêu với mã SMP và so số thực hiện; (3) kiểm tra chéo số liệu SMP. Dữ liệu cán bộ chỉ xử lý trên máy này.</p>
+    ${t.cheDo==='vitri'?`<p class="hint" style="margin:6px 0 0">Thẻ điểm theo vị trí: ${vt.ok}/${vt.n} vị trí đủ 100 điểm. Điểm chốt ≤ max(100, điểm chi nhánh × <input class="kp-in r n" style="width:70px;display:inline-block" data-b="chotCB.heSo" data-t="nnum">) – điểm chi nhánh <input class="kp-in r n" style="width:80px;display:inline-block" data-b="chotCB.diemCN" data-t="nnum" placeholder="lấy từ file"></p>`:''}</div>
+   <div class="card"><div class="ta-top"><h2>1. Bảng KPI cán bộ đã chấm (Excel)</h2><label class="btn sm ghost" style="flex:none">Chọn file<input type="file" id="kpKtF" accept=".xlsx,.xls" hidden></label></div>
+    <p class="hint">File có các sheet "Chỉ tiêu" (kế hoạch), "Thực hiện" và "Điểm" như bảng KPI cán bộ năm 2026.</p><div id="kpKt1">${K.x?kpKtTomTat():''}</div></div>
+   <div class="card"><div class="ta-top"><h2>2. Ghép chỉ tiêu với dữ liệu SMP</h2><button class="btn sm ghost" id="kpKtSmp" style="flex:none">${K.smp?'Lấy lại':'Lấy dữ liệu SMP đã nạp'}</button></div>
+    <p class="hint">Dùng file "Tổng hợp chỉ tiêu theo cán bộ / theo phòng" của lần nạp gần nhất (màn hình Nạp dữ liệu hằng ngày).</p><div id="kpKt2">${K.smp?kpKtSmpHtml():''}</div></div>
+   <div class="card"><div class="ta-top"><h2>3. Kết quả kiểm thử</h2>${K.kq?'<button class="btn sm ghost" id="kpKtX" style="flex:none">Xuất Excel</button>':''}</div>
+    <div id="kpKt3">${K.kq?kpKtKqHtml():'<p class="hint">Chọn file ở bước 1 và/hoặc lấy dữ liệu SMP ở bước 2, rồi bấm Chạy kiểm thử.</p>'}</div>
+    <button class="btn" id="kpKtRun" style="align-self:flex-start"${K.x||K.smp?'':' disabled'}>Chạy kiểm thử</button></div></div>`;
+  kpBind(box);
+  $('#kpKtF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('#kpKt1').innerHTML='<p class="hint">Đang đọc…</p>';
+    try{K.x=await kpKtDoc(f);if(K.x.diemCN!=null&&t.chotCB&&t.chotCB.diemCN==null)t.chotCB.diemCN=K.x.diemCN;K.kq=null;kpTabKT()}catch(err){$('#kpKt1').innerHTML='<p class="callout warn">'+esc(err.message)+'</p>'}};
+  $('#kpKtSmp').onclick=async()=>{$('#kpKt2').innerHTML='<p class="hint">Đang lấy dữ liệu…</p>';const s=await kpKtSmp();if(s){K.smp=s;K.kq=null}kpTabKT()};
+  const g=$('#kpKtGhep');if(g)g.onclick=()=>{const n=kpKtTuGhep();kpTabKT();toast(n?'Đã gợi ý mã cho '+n+' chỉ tiêu – kiểm tra cột Độ khớp':'Không tìm được mã khớp đủ tin cậy')};
+  const bo=$('#kpKtBo');if(bo)bo.onclick=()=>{if(!confirm('Bỏ ghép mã SMP của tất cả chỉ tiêu?'))return;t.chiTieu.forEach(c=>{if(c.nguon&&c.nguon.loai==='ma')c.nguon={loai:'ma',ma:'',truong:'thNgay',heSo:1}});kpTabKT()};
+  const l=$('#kpKtLuuKH');if(l)l.onclick=()=>{t.keHoach.cb=t.keHoach.cb||{};let n=0;K.x.ds.forEach(p=>{if(!p.u)return;t.keHoach.cb[p.u.id]=Object.assign({},p.kh);if(p.vt)t.ganViTri[p.u.id]=t.viTri.find(v=>kpNorm(v.ten)===kpNorm(p.vt))?.ten||p.vt;n++});kpSoft();toast('Đã ghi kế hoạch và vị trí của '+n+' cán bộ – bấm "Lưu thay đổi"')};
+  $('#kpKtRun').onclick=()=>{kpKtChay();kpTabKT();$('#kpKt3').scrollIntoView({block:'start',behavior:'smooth'})};
+  const x=$('#kpKtX');if(x)x.onclick=kpKtXuat;
+}
+async function kpKtXuat(){const X=await dhXlsx(),K=KP.kt,q=K.kq,cot=KP.the.chiTieu.filter(c=>c.kieu!=='diemtru'),wb=X.utils.book_new();
+  if(K.x)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Cán bộ','Phòng','Vị trí','Tổng Excel','Tổng hệ thống','Chốt Excel','Chốt hệ thống','Điểm theo TH SMP','Chỉ tiêu lệch'].concat(cot.map(c=>c.ma+' (HT)'),cot.map(c=>c.ma+' (Excel)'))]
+    .concat(q.may.map(o=>o.loi?[o.p.ten,o.p.pb,o.p.vt,o.loi]:[o.p.ten,o.p.pb,o.p.vt,o.p.tong,o.r.tong,o.p.chot,o.r.chot,o.rSmp?o.rSmp.tong:'',o.lech.join(', ')].concat(cot.map(c=>(o.r.kq[c.ma]||{}).diem??''),cot.map(c=>o.p.d[c.ma]??''))))),'DiemCanBo');
+  if(q.th.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Mã','Chỉ tiêu','Mã SMP','Cột','Hệ số','Cán bộ so được','Khớp','Lệch lớn nhất (%)','Ví dụ']].concat(q.th.map(x=>{const n=x.c.nguon||{};return [x.c.ma,x.c.ten,n.ma||'',n.truong||'',n.heSo||'',x.n??'',x.khop??'',x.max!=null?Math.round(x.max*1000)/10:'',x.vd?x.vd.ten+': SMP '+x.vd.smp+' / Excel '+x.vd.xl:'']}))),'ThucHien');
+  if(q.cheo.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Phòng','Mã','Chỉ tiêu','Σ cán bộ','File theo phòng','Lệch (%)']].concat(q.cheo.map(x=>[x.p,x.ma,x.ten,x.cb,x.pb,Math.round(x.e*1000)/10]))),'CanBo_vs_Phong');
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['User AD có trong SMP, không có ở CanBo']].concat(q.ad.khongCo.map(a=>[a])).concat([[''],['Cán bộ chưa khai User AD','Phòng']]).concat(q.ad.thieu.map(u=>[u.ten,u.pb]))),'UserAD');
+  dhTai('Kiem_thu_KPI_'+KP.the.nam+'.xlsx',new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]))}
 
 /* =====================================================================
    NẠP DỮ LIỆU HẰNG NGÀY + CHUẨN HÓA TÀI KHOẢN MỚI (I024)
@@ -11203,7 +11367,10 @@ function kpDemoApi(a,d){
     case 'nd_khoa_tao':if(D.khoa&&!d.lamMoi)return {ok:false,error:'exists',message:'Đã có khóa nhóm'};D.khoa={salt:d.salt,check:d.check,ai:'Xem thử',luc:'vừa xong'};D.kho={};return {ok:true,khoa:D.khoa,kho:{snaps:[],cifls:''}};
     case 'nd_kho_put':D.kho=D.kho||{};D.kho[d.ten]={b64:d.b64,ngay:d.ngay};return {ok:true,kho:{snaps:Object.keys(D.kho).filter(x=>/^snap_/.test(x)).map(x=>x.slice(5)).sort(),cifls:D.kho.cifls?D.kho.cifls.ngay:''}};
     case 'nd_kho_get':return D.kho&&D.kho[d.ten]?{ok:true,b64:D.kho[d.ten].b64,ngay:D.kho[d.ten].ngay}:{ok:false,error:'not_found'};
-    case 'nd_luu':D.nk.unshift({ngay:d.ngay,loai:d.loai,phan:(d.meta.phan||[]).join(', '),soDong:d.meta.soDong,ai:'Xem thử',luc:new Date().toLocaleString('vi-VN')});if(d.dm)D.dm=d.dm.map(x=>({ma:x[0],ten:x[1],nhom:x[2],dvt:x[3]}));return {ok:true};
+    case 'kpi_th':return (async()=>{const dec=async x=>x?JSON.parse(new TextDecoder().decode(x.gz?await ndNen(ndB64d(x.gz),false):new TextEncoder().encode(x.raw))):null;const c=await dec((D.dl||{}).thcb),p=await dec((D.dl||{}).thpb);
+      if(!c&&!p)return {ok:false,error:'no_data',message:'Chưa nạp file Tổng hợp chỉ tiêu'};const dm={},g=r=>{if(!dm[r[4]])dm[r[4]]=[r[4],r[3],r[2],r[5]]};
+      return {ok:true,ngay:c?c.ngay:'',ngayPb:p?p.ngay:'',cb:c?c.dl.map(r=>{g(r);return [r[0],r[1],r[4],r[6],r[7],r[8]]}):[],pb:p?p.dl.map(r=>{g(r);return [r[0],r[4],r[6],r[7],r[8]]}):[],dm:Object.values(dm)}})();
+    case 'nd_luu':D.dl=D.dl||{};D.dl[d.loai]={gz:d.gz,raw:d.raw};D.nk.unshift({ngay:d.ngay,loai:d.loai,phan:(d.meta.phan||[]).join(', '),soDong:d.meta.soDong,ai:'Xem thử',luc:new Date().toLocaleString('vi-VN')});if(d.dm)D.dm=d.dm.map(x=>({ma:x[0],ten:x[1],nhom:x[2],dvt:x[3]}));return {ok:true};
     case 'nd_danhmuc':D.dm=d.dm.map(x=>({ma:x[0],ten:x[1],nhom:x[2],dvt:x[3]}));return {ok:true,dm:D.dm,luc:'vừa xong'};
     case 'nd_log':D.nk.unshift({ngay:d.ngay,loai:'chuanhoa',ai:'Xem thử',gc:JSON.stringify(d.meta)});return {ok:true};}return {ok:false,error:'unknown'}})()),150));
 }

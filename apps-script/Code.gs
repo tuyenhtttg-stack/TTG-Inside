@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.19.1 · 15/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.0 · 16/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -487,6 +487,7 @@ function route_(body) {
       case 'kpi_tt':     return apiKpiTt_(body);
       case 'kpi_coso':   return apiKpiCoSo_(body);
       case 'kpi_ai':     return apiKpiAi_(body);
+      case 'kpi_th':     return apiKpiTh_(body);
       case 'nd_info':    return apiNdInfo_(body);
       case 'nd_luu':     return apiNdLuu_(body);
       case 'nd_log':     return apiNdLog_(body);
@@ -7489,7 +7490,7 @@ function caiDatSnFirestore() {
     ' (' + Math.round(r.ms / 1000) + ' giây).\n\nHệ thống tự cập nhật sau mỗi thao tác và mỗi 10 phút. Muốn quay về cách cũ cho ứng dụng nào: đặt dòng FS_… tương ứng = 0 ở sheet HeThong.' : JSON.stringify(r), ui.ButtonSet.OK);
 }
 /* =====================================================================
-   PHẦN 27 – ĐIỀU HÀNH 360°: THIẾT LẬP KPI (I023) · NẠP DỮ LIỆU HẰNG NGÀY (I024) – v2.19.0
+   PHẦN 27 – ĐIỀU HÀNH 360°: THIẾT LẬP KPI (I023) · NẠP DỮ LIỆU HẰNG NGÀY (I024) – v2.19.0, kiểm thử KPI v2.20.0
    - Thư mục Drive KhongGianSoNoiBo_DieuHanh360 (cùng thư mục file phân quyền):
        · KhongGianSoNoiBo_KPI (Google Sheet): KPI_CauHinh, KPI_Nam, KPI_DanhMucMa, KPI_DonVi, KPI_NhatKy,
          KPI_<năm>_ChiTieu / _KeHoach / _PhanBo / _ViTri (bản đọc được, ghi lại mỗi lần lưu), HuongDan.
@@ -7673,6 +7674,17 @@ function apiKpiCoSo_(b) {
       else if (r[1]) { const a = o.cb[r[1]] = o.cb[r[1]] || [0, 0, 0]; v.forEach((x, i) => a[i] += x || 0); } });
   });
   return { ok: true, coSo: out };
+}
+/** Số liệu SMP mới nhất cho bước kiểm thử KPI: theo cán bộ [phòng, AD, mã, TH năm trước, TH tháng trước, TH ngày] và theo phòng */
+function apiKpiTh_(b) {
+  const g = dhGuard_(b, KPI_APP); if (g.error) return g;
+  if (!g.q.soan) return { error: 'forbidden', message: 'Chỉ cán bộ tổng hợp hoặc Quản trị dùng được bước kiểm thử.' };
+  const c = ndDocMoiNhat_('thcb'), p = ndDocMoiNhat_('thpb');
+  if (!c && !p) return { error: 'no_data', message: 'Chưa nạp file Tổng hợp chỉ tiêu theo cán bộ / theo phòng (màn hình Nạp dữ liệu hằng ngày).' };
+  const dm = {}, ghi = r => { if (!dm[r[4]]) dm[r[4]] = [r[4], r[3], r[2], r[5]]; };
+  const cb = c ? c.dl.map(r => { ghi(r); return [r[0], r[1], r[4], r[6], r[7], r[8]]; }) : [];
+  const pb = p ? p.dl.map(r => { ghi(r); return [r[0], r[4], r[6], r[7], r[8]]; }) : [];
+  return { ok: true, ngay: c ? c.ngay : '', ngayPb: p ? p.ngay : '', cb, pb, dm: Object.values(dm) };
 }
 /** Trợ lý AI: 'nhap' – đọc văn bản giao KPI (chữ hoặc ảnh trang) dựng bản nháp; 'rasoat' – rà soát thẻ điểm */
 function apiKpiAi_(b) {
