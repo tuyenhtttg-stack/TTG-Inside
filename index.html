@@ -1185,6 +1185,7 @@ footer .shell{display:flex;flex-direction:column;align-items:center;gap:6px;padd
 .kk-tbl td.cl{color:#9B0E35;font-weight:700}
 .kk-list{display:flex;flex-direction:column}.kk-li{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}.kk-li:first-child{border-top:0}
 .kk-li code{font:600 13px ui-monospace,Menlo,monospace;color:var(--vtb-xanh-dam);white-space:nowrap}.kk-li span{color:var(--muted);min-width:0}
+.kk-nid{display:block;color:var(--vtb-xanh-dam);font-weight:600;font-variant-numeric:tabular-nums;word-break:break-word}.kk-li span small{display:block;font-size:12px;margin-top:2px}
 .kk-acts{display:flex;flex-wrap:wrap;gap:8px}.kk-acts .btn{flex:1 1 150px}
 .kk-up{border:2px dashed #9CCDE8;border-radius:16px;padding:18px;text-align:center;background:#F3FAFE;cursor:pointer;display:block}
 .kk-up b{display:block;color:var(--vtb-xanh-dam);font-size:15px}.kk-up small{color:var(--muted)}
@@ -3286,7 +3287,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.20.2 · 17/12/2026';
+const APP_VERSION='2.20.4 · 21/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -7037,7 +7038,7 @@ async function sctFs(action,d){
    Máy tải danh sách bì của tủ 1 lần → đối chiếu ngay trên máy (không cần mạng); kết quả gom lô 1,5 giây gửi 1 lần.
    ===================================================================== */
 var KK={dot:null,info:null,sel:'',lists:{},scans:{},un:{},lot:{n:0,c:0},pend:{},flushT:0,cam:null,last:{code:'',t:0},acc:{},hist:[],stt:0};
-const KKF=['m','ts','c','l','csh','vay','qh','sl'];
+const KKF=['m','ts','c','l','csh','vay','qh','sl','id'];
 const kkFmt=n=>Number(n||0).toLocaleString('vi-VN');
 const kkQ=()=>DEMO?{q:['CN','HUNGLONG'],x:['CN','HUNGLONG','APBAC'],a:true}:(S&&S.fs&&S.fs.kk)||{q:[],x:[],a:false};
 const kkNowIso=()=>sfsNowIso();
@@ -7068,6 +7069,10 @@ function kkReset(){Object.keys(KK.un).forEach(k=>{if(k!=='dot'){try{KK.un[k]()}c
 function kkTus(){const q=kkQ();return(KK.dot&&KK.dot.tu||[]).filter(t=>q.a||q.x.includes(t.key)||q.q.includes(t.key))}
 function kkWatch(t){if(KK.un['q:'+t.key])return;KK.un['q:'+t.key]=KKD.scans(KK.dot.dot,t.key,u=>{KK.scans[t.key]=Object.assign(u,KK.scan&&KK.scan.key===t.key?KK.pend:{});kkRender();if(!$('#kkScan').hidden&&KK.scan&&KK.scan.key===t.key)kkScanCount()})}
 async function kkList(t){if(!KK.lists[t.key]){const l=await KKD.list(KK.dot.dot,t.key);KK.lists[t.key]={arr:l,map:new Map(l.map(x=>[x.m,x]))}}return KK.lists[t.key]}
+/** Mã nhóm TSBĐ (mã TSBĐ trong core) + ID TSBĐ core của các TSBĐ trong bì – để bộ phận quỹ tìm hồ sơ sót */
+function kkNhomId(b){const g={};String(b.id||'').split(',').filter(Boolean).forEach(x=>{const[n,i]=x.split('/');(g[n||'?']=g[n||'?']||[]).push(i)});
+  if(!Object.keys(g).length)String(b.c||'').split(',').filter(Boolean).forEach(x=>{g[x.split(':')[0]||'?']=[]});
+  return Object.entries(g).map(([n,ids])=>`<b class="kk-nid">Nhóm ${esc(n)}${ids.filter(Boolean).length?' · ID core '+esc(ids.filter(Boolean).join(', ')):''}</b>`).join('')||''}
 const kkKhoa=t=>!!(KK.dot&&(KK.dot.khoa||[]).includes(t.key));
 function kkSo(t){const u=KK.scans[t.key]||{},L=KK.lists[t.key];let da=0,ngoai=0;for(const k in u){if(u[k].s==='ok'&&(!L||L.map.has(k)))da++;else ngoai++}return{da,ngoai,bi:t.bi,chua:Math.max(0,t.bi-da)}}
 function kkRender(){
@@ -7107,7 +7112,7 @@ async function kkDetail(){
    <div>${bang}</div>
    ${Object.keys(nguoi).length?`<details><summary>Người quét (${Object.keys(nguoi).length})</summary><div class="kk-list">${Object.entries(nguoi).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div class="kk-li"><span style="flex:1;color:var(--ink)">${esc(n||'')}</span><b>${kkFmt(c)}</b></div>`).join('')}</div></details>`:''}
    ${ngoai.length?`<details open><summary>Ngoài danh sách – bộ phận quỹ kiểm tra (${ngoai.length})</summary><div class="kk-list">${ngoai.map(([m,v])=>`<div class="kk-li"><code>${esc(m)}</code><span>${v.s==='khac'?'thuộc tủ khác':'không có trong BUS045'} · ${esc(v.ten||'')} · ${esc(String(v.t||'').slice(11,16))}${v.k==='tay'?' · nhập tay':''}</span></div>`).join('')}</div></details>`:''}
-   ${L?`<details><summary>Chưa thấy bì (${kkFmt(chua.length)})</summary><input class="inp" id="kkTim" placeholder="Tìm mã vạch, chủ sở hữu, cán bộ QHKH" style="margin:8px 0"><div class="kk-list" id="kkChua"></div></details>`:''}
+   ${L?`<details><summary>Chưa thấy bì (${kkFmt(chua.length)})</summary><input class="inp" id="kkTim" placeholder="Tìm mã vạch, mã nhóm, ID core, KH, QHKH" style="margin:8px 0"><div class="kk-list" id="kkChua"></div></details>`:''}
    ${laLD?`<details><summary>Thông tin biên bản</summary><div class="stack" style="margin-top:8px">
      <div class="field"><label class="lbl" for="kkNoi">Nơi kiểm kê</label><input class="inp" id="kkNoi" value="${esc(ttin.noi||t.hien||'')}"></div>
      <div class="field"><label class="lbl" for="kkTp">Thành phần (mỗi dòng: Họ tên | Chức vụ)</label><textarea class="inp" id="kkTp" rows="3" placeholder="Nguyễn Văn A | Giám đốc PGD">${esc(ttin.tp||'')}</textarea></div>
@@ -7121,8 +7126,8 @@ async function kkDetail(){
   on('kkBtnBc',()=>kkBc(t.key));on('kkBtnChot',()=>kkChot(t,false));on('kkBtnMo',()=>kkChot(t,true));
   on('kkLuuTt',async()=>{const r=await api('kk_tt',{token:S.token,tu:t.key,noi:$('#kkNoi').value,tp:$('#kkTp').value,ksnb:$('#kkKs').value,gc:$('#kkGc').value});
     if(r.ok){toast('Đã lưu thông tin biên bản.');KK.info=null;kkOpen()}else toast(r.message||'Chưa lưu được.')});
-  const ve=()=>{const f=scNorm(($('#kkTim')||{}).value||''),l=chua.filter(b=>!f||scNorm(b.m+' '+b.csh+' '+b.qh).includes(f)).slice(0,60);
-    const el=$('#kkChua');if(el)el.innerHTML=l.map(b=>`<div class="kk-li"><code>${esc(b.m)}</code><span>${esc(b.l)} · ${b.ts} TSBĐ · ${esc(b.csh)} · QHKH ${esc(b.qh)}</span></div>`).join('')+(chua.length>l.length&&!f?`<p class="hint">… và ${kkFmt(chua.length-l.length)} bì khác (gõ để tìm)</p>`:'')};
+  const ve=()=>{const f=scNorm(($('#kkTim')||{}).value||''),l=chua.filter(b=>!f||scNorm(b.m+' '+b.csh+' '+b.qh+' '+(b.id||'')+' '+(b.c||'')).includes(f)).slice(0,60);
+    const el=$('#kkChua');if(el)el.innerHTML=l.map(b=>`<div class="kk-li"><code>${esc(b.m)}</code><span>${kkNhomId(b)}<small>${esc(b.l)} · ${b.ts} TSBĐ · ${esc(b.csh)} · QHKH ${esc(b.qh)}</small></span></div>`).join('')+(chua.length>l.length&&!f?`<p class="hint">… và ${kkFmt(chua.length-l.length)} bì khác (gõ để tìm)</p>`:'')};
   if($('#kkTim')){$('#kkTim').oninput=ve;ve()}
 }
 async function kkChot(t,mo){
@@ -7329,7 +7334,7 @@ const kkDemo={_d:null,_s:{},_cb:{},_dc:null,
   _init(){if(this._d)return;const tus=[['CN','Tủ hồ sơ Chi nhánh','762-CN Tay Tien Giang','76201-7620101-',180],['HUNGLONG','PGD Hưng Long','762-PGD Hung Long','76201-7620104-',120],['APBAC','PGD Ấp Bắc','762-PGD Ap Bac','76201-7620105-',90]];
     const loai=[['1003','Quyền sử dụng đất'],['1001','Quyền sử dụng đất'],['7003','Tiền gửi'],['3001','Phương tiện vận tải'],['9011','Tài sản khác']];
     this._l={};this._d={dot:'DEMO',ten:'Kiểm kê bì hồ sơ TSBĐ cuối năm 2026',ngay:'31/12/2026',nguon:'BUS045 (xem thử)',luc:'10/12/2026 21:00',khoa:[],
-      tu:tus.map(([key,hien,ten,pfx,n])=>{this._l[key]=Array.from({length:n},(_,i)=>{const L=loai[i%7%5],ts=1+(i%9===0?2:0);return{m:pfx+String(3000+i*7).padStart(5,'0'),ts,c:L[0]+':'+ts,l:L[1],csh:'KHÁCH HÀNG MẪU '+(i+1),vay:'',qh:'Cán bộ QHKH mẫu',sl:5}});
+      tu:tus.map(([key,hien,ten,pfx,n])=>{this._l[key]=Array.from({length:n},(_,i)=>{const L=loai[i%7%5],ts=1+(i%9===0?2:0);return{m:pfx+String(3000+i*7).padStart(5,'0'),ts,c:L[0]+':'+ts,id:Array.from({length:ts},(_,j)=>L[0]+'/'+(4100000+i*3+j)).join(','),l:L[1],csh:'KHÁCH HÀNG MẪU '+(i+1),vay:'',qh:'Cán bộ QHKH mẫu',sl:5}});
         return{key,hien,ten,kho:'762-Kho CN Tay Tien Giang',pfx,ts:n+Math.floor(n/9),bi:n,khoa:false}})};
     ['CN','HUNGLONG'].forEach(k=>{this._s[k]={};this._l[k].slice(0,k==='CN'?64:41).forEach((b,i)=>this._s[k][b.m]={t:'2026-12-31T08:'+String(i%60).padStart(2,'0')+':00',s:'ok',k:'cam',ten:i%2?'Nguyễn Văn Mẫu':'Trần Thị Thử'})});
     this._s.CN['76201-7620101-99999']={t:'2026-12-31T08:40:00',s:'ngoai',k:'tay',ten:'Trần Thị Thử'};this._s.APBAC={};

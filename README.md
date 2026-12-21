@@ -26,6 +26,14 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.20.4 · 21/12/2026 – Kiểm kê: danh sách "Chưa thấy bì" hiện mã nhóm TSBĐ và ID core
+- Mỗi bì chưa thấy hiện dòng đậm "Nhóm <mã TSBĐ trong core> · ID core <ID TSBĐ core>" (bì nhiều TSBĐ liệt kê đủ ID), dòng dưới giữ loại, số TSBĐ, chủ sở hữu, QHKH. Ô tìm kiếm tìm được theo mã nhóm và ID core.
+- Apps Script v2.20.4: gói danh sách bì thêm trường "mã nhóm/ID core"; menu "Kiểm kê: cập nhật danh sách bì (thêm mã nhóm, ID core)" viết lại gói của đợt đang chạy từ sheet KK_DL_<tủ>, không đụng kết quả quét và trạng thái chốt.
+
+## Apps Script v2.20.3 · 17/12/2026 – Sửa KPI_DonVi, bản đọc được kế hoạch cán bộ
+- KPI_DonVi: không còn ghi trùng khi nạp tiền gửi và tiền vay cùng lúc (mã phòng lưu dạng chữ, bỏ số 0 đầu; tự gộp dòng trùng cũ); ghép phòng SMP với PhongBan theo tên đầy đủ hoặc viết tắt ("Phòng Dịch vụ khách hàng" = "Phòng DVKH", "Phòng Tổ chức - Tổng hợp" = "Phòng TCTH", "Phòng Hỗ trợ tín dụng" = "Phòng HTTD").
+- KPI_Nam: thẻ điểm theo vị trí ghi "Theo vị trí" ở cột Tổng trọng số. Thêm sheet KPI_<năm>_KeHoachCB: kế hoạch và vị trí từng cán bộ.
+
 ## v2.20.2 · 17/12/2026 – Ghép cán bộ khi nạp kế hoạch KPI cán bộ · Sửa phân quyền I023/I024 (Apps Script v2.20.1)
 - Tab "Kiểm thử dữ liệu" bước 1: sau khi ghép đúng họ tên, hệ thống ghép thêm theo tên bỏ chữ lót "Thị/Văn" (chỉ khi có đúng 1 người phù hợp, đánh dấu "Gần đúng – kiểm tra lại"); bảng **Ghép tay** cho cán bộ trong file chưa ghép được: chọn tài khoản trong sheet CanBo hoặc "bỏ qua" (chưa có tài khoản).
 - Apps Script v2.20.1: phòng soạn KPI khớp theo tên đầy đủ, tên viết tắt hoặc mã phòng ("Phòng Tổ chức Tổng hợp" = "Phòng TCTH" = "76202"); PHONG_SOAN mặc định "Phòng TCTH"; tham số KPI_CauHinh có hiệu lực sau tối đa 5 phút, "Làm mới bộ nhớ đệm" xóa luôn phần này.

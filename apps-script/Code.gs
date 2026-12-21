@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.1 · 16/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.4 · 21/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -98,6 +98,7 @@ function onOpen() {
     .addItem('Đưa thẻ ATM, ủy quyền, chi phí, bản tin lên Firestore', 'caiDatSnFirestore')
     .addItem('Cài đặt / cập nhật Kiểm kê bì hồ sơ (I022)', 'caiDatKiemKe')
     .addItem('Lập / cập nhật danh sách phân công kiểm kê', 'lapPhanCongKiemKe')
+    .addItem('Kiểm kê: cập nhật danh sách bì (thêm mã nhóm, ID core)', 'kkCapNhatGoiDs')
     .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
     .addItem('Cài đặt / cập nhật Điều hành 360° (I023, I024)', 'caiDatDieuHanh360')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
@@ -6917,11 +6918,7 @@ function apiKkNapTu_(b) {
   sh.setFrozenRows(1); sh.getRange(2, 1, rows.length, KK_DL_HEAD.length).setNumberFormat('@');
   sh.getRange(2, 1, rows.length, KK_DL_HEAD.length).setValues(rows.map(r => r.concat(['Chưa kiểm kê', '', '', ''])));
   // Gói theo bì cho máy: [mã vạch, số TSBĐ, "mã:sl,...", loại chi tiết, chủ sở hữu, người vay, cán bộ QHKH, số lượng hồ sơ]
-  const bi = {}, order = [];
-  rows.forEach(r => { const m = r[KD.MV].trim(); if (!m) return; let x = bi[m]; if (!x) { x = bi[m] = { ts: 0, c: {}, l: r[KD.LOAI], csh: r[KD.CSH], vay: r[KD.VAY], qh: r[KD.QHKH], sl: 0 }; order.push(m); }
-    x.ts++; x.c[r[KD.MA]] = (x.c[r[KD.MA]] || 0) + 1; x.sl += +r[KD.SL] || 0; });
-  const list = order.map(m => { const x = bi[m]; return [m, x.ts, Object.keys(x.c).map(k => k + ':' + x.c[k]).join(','), x.l, x.csh, x.vay, x.qh, x.sl]; });
-  const docs = []; for (let i = 0; i * KK_DS_GOI < list.length; i++) docs.push({ path: 'kkds/' + b.dot + '_' + t.key + '_' + i, data: { dot: b.dot, tu: t.key, i, bi: list.slice(i * KK_DS_GOI, (i + 1) * KK_DS_GOI).map(x => x.join('\u001f')) } });
+  const docs = kkGoiDs_(b.dot, t.key, rows), order = { length: docs.n };
   fsCommit_(docs);
   const ts = f.getSheetByName(KK_SH.TU); ts.getRange(t.row, KT.TS + 1, 1, 3).setValues([[rows.length, order.length, 'Đang kiểm kê']]);
   return { ok: true, tu: t.key, ts: rows.length, bi: order.length, goi: docs.length };
@@ -7546,7 +7543,7 @@ function dhCfg_(fresh) {
 }
 const dhNorm_ = s => taKhongDau(String(s || '')).replace(/[^a-z0-9]/g, '');
 // Khớp phòng theo tên, mã phòng hoặc tên viết tắt: "Phòng Tổ chức Tổng hợp" = "Phòng TCTH" = "76202"
-const dhVietTat_ = s => taKhongDau(String(s || '')).replace(/^\s*(phong|ban|pgd)\s+/, '').split(/\s+/).filter(Boolean).map(w => w[0]).join('');
+const dhVietTat_ = s => taKhongDau(String(s || '')).replace(/^\s*(phong|ban|pgd)\s+/, '').split(/[^a-z0-9]+/).filter(Boolean).map(w => w[0]).join('');
 const dhBo_ = s => dhNorm_(String(s || '').replace(/^\s*(phòng|phong|ban|pgd)\s+/i, ''));
 function dhPhongKhop_(p, u) {
   if (!p || !u.pb) return false;
@@ -7600,6 +7597,7 @@ function apiKpiLoad_(b) {
     cfg: { ai: g.cfg.aiBat && !!dhProp_('ANTHROPIC_API_KEY') } };
 }
 /** Ghi bản đọc được của thẻ điểm vào Google Sheet (mỗi năm 4 sheet) */
+const cts0 = ct => (ct || []).filter(c => c.kieu !== 'diemtru');
 function kpiMirror_(t) {
   const f = kpiFile_(), put = (name, head, rows) => {
     let sh = f.getSheetByName(name); if (!sh) sh = f.insertSheet(name); else sh.clear();
@@ -7616,6 +7614,11 @@ function kpiMirror_(t) {
   const pb = t.phanBo || {}, mas = Object.keys(pb), dvs = (t.donVi || []).map(d => d.ten);
   put('KPI_' + y + '_PhanBo', ['Đơn vị'].concat(mas), dvs.map(d => [d].concat(mas.map(m => ((pb[m].dv || {})[d] || {}).giao))));
   const cts = ct.filter(c => c.kieu !== 'diemtru');
+  const khcb = (t.keHoach || {}).cb || {}, gvt = t.ganViTri || {}, ids = Object.keys(khcb).concat(Object.keys(gvt).filter(i => !khcb[i]));
+  if (ids.length) { const us = loadData_().users;
+    put('KPI_' + y + '_KeHoachCB', ['ID', 'Họ tên', 'Phòng/Ban', 'Vị trí'].concat(cts0(ct).map(c => c.ma)),
+      ids.map(i => { const u = us[i] || {}; return [i, u.hoTen || '', u.pb || '', gvt[i] || ''].concat(cts0(ct).map(c => (khcb[i] || {})[c.ma])); })
+        .sort((a, b) => String(a[2]).localeCompare(String(b[2]), 'vi') || String(a[1]).localeCompare(String(b[1]), 'vi'))); }
   put('KPI_' + y + '_ViTri', ['Vị trí'].concat(cts.map(c => c.ma), ['Tổng']), (t.viTri || []).map(v => [v.ten].concat(cts.map(c => (v.ts || {})[c.ma]), [Object.values(v.ts || {}).reduce((a, x) => a + (+x || 0), 0)])));
 }
 function kpiNhatKy_(nam, ai, hanhDong, gc) { try { kpiFile_().getSheetByName(KPI_SH.NK).appendRow([dhNow_(), nam, ai, hanhDong, gc || '']); } catch (e) {} }
@@ -7628,7 +7631,7 @@ function kpiGhi_(t, u, row) {
   if (!fid) fid = folder.createFile(Utilities.newBlob(s, 'application/json', name)).getId();
   const sh = kpiFile_().getSheetByName(KPI_SH.NAM), tong = (t.chiTieu || []).filter(c => c.kieu !== 'diemtru').reduce((a, c) => a + (+c.ts || 0), 0);
   const v = row ? row.r.slice() : new Array(KPI_NAM_HEAD.length).fill('');
-  v[KN.NAM] = t.nam; v[KN.TEN] = t.ten || ''; v[KN.TT] = KPI_TT_TEN[t.trangThai] || 'Nháp'; v[KN.PB] = t.phienBan; v[KN.FILE] = fid; v[KN.TS] = tong; v[KN.SO] = (t.chiTieu || []).length;
+  v[KN.NAM] = t.nam; v[KN.TEN] = t.ten || ''; v[KN.TT] = KPI_TT_TEN[t.trangThai] || 'Nháp'; v[KN.PB] = t.phienBan; v[KN.FILE] = fid; v[KN.TS] = t.cheDo === 'vitri' ? 'Theo vị trí' : tong; v[KN.SO] = (t.chiTieu || []).length;
   if (t.sua) { v[KN.SUA_AI] = t.sua.ai; v[KN.SUA_LUC] = t.sua.luc; }
   if (t.gui) { v[KN.GUI_AI] = t.gui.ai; v[KN.GUI_LUC] = t.gui.luc; }
   if (t.duyet) { v[KN.DUYET_AI] = t.duyet.ai; v[KN.DUYET_LUC] = t.duyet.luc; v[KN.YK] = t.duyet.yKien || ''; }
@@ -7781,11 +7784,20 @@ function ndCapNhatDanhMuc_(dm) {
 }
 function ndCapNhatDonVi_(dv) {
   if (!Array.isArray(dv) || !dv.length) return;
-  const sh = kpiFile_().getSheetByName(KPI_SH.DV), have = {}, pbs = Object.keys(phongBanMap_()), now = dhNow_();
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues().forEach((r, i) => have[String(r[0]).trim()] = i + 2);
-  const khop = ten => { const n = dhNorm_(ten).replace(/^phong/, ''); return pbs.find(p => { const q = dhNorm_(p).replace(/^phong/, ''); return q === n || (n.length > 4 && (q.includes(n) || n.includes(q))); }) || ''; };
-  dv.slice(0, 100).forEach(x => { const ma = String(x[0] || '').trim(); if (!/^\d{5,12}$/.test(ma)) return; const ten = String(x[1] || '').trim();
-    if (have[ma]) sh.getRange(have[ma], 2).setValue(ten); else { sh.appendRow([ma, ten, khop(ten), now]); have[ma] = sh.getLastRow(); } });
+  const sh = kpiFile_().getSheetByName(KPI_SH.DV), pbs = Object.keys(phongBanMap_()), now = dhNow_();
+  const key = ma => String(ma || '').trim().replace(/^0+/, '');
+  const khop = ten => { if (!String(ten || '').trim()) return '';
+    const a = pbs.find(p => dhPhongKhop_(ten, { pb: p })); if (a) return a;
+    const n = dhNorm_(ten).replace(/^phong/, ''); return pbs.find(p => { const q = dhNorm_(p).replace(/^phong/, ''); return q === n || (n.length > 4 && (q.includes(n) || n.includes(q))); }) || ''; };
+  const n0 = sh.getLastRow() - 1, cur = n0 > 0 ? sh.getRange(2, 1, n0, 4).getDisplayValues() : [], have = {}, xoa = [];
+  cur.forEach((r, i) => { const k = key(r[0]); if (!k) return; if (have[k] != null) xoa.push(i + 2); else have[k] = i; });
+  dv.slice(0, 100).forEach(x => { const k = key(x[0]); if (!/^\d{5,12}$/.test(k)) return; const ten = String(x[1] || '').trim();
+    if (have[k] != null) { const r = cur[have[k]]; if (ten) r[1] = ten; if (!r[2]) r[2] = khop(r[1]); r[3] = now; }
+    else { have[k] = cur.length; cur.push([k, ten, khop(ten), now]); } });
+  // ghi lại toàn bộ (đã gộp dòng trùng), cột A định dạng chữ
+  const giu = cur.filter((r, i) => !xoa.includes(i + 2) && key(r[0]));
+  if (n0 > 0) sh.getRange(2, 1, n0, 4).clearContent();
+  if (giu.length) { sh.getRange(2, 1, giu.length, 1).setNumberFormat('@'); sh.getRange(2, 1, giu.length, 4).setValues(giu.map(r => [key(r[0]), r[1], r[2] || khop(r[1]), r[3]])); }
 }
 function apiNdDanhMuc_(b) {
   const g = dhGuard_(b, KPI_APP); if (g.error) return g; if (!g.q.soan) return { error: 'forbidden' };
@@ -7924,4 +7936,42 @@ function caiDatDieuHanh360() {
   CacheService.getScriptCache().remove('dh_cfg'); lamMoiBoNhoDem(true);
   ui.alert('Điều hành 360°', (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : 'Các file đã có, giữ nguyên dữ liệu.\n') + (m1 ? 'Đã đăng ký I023 – Thiết lập KPI.\n' : '') + (m2 ? 'Đã đăng ký I024 – Nạp dữ liệu hằng ngày.\n' : '') +
     '\nThư mục: ' + root.getUrl() + '\n\nTiếp theo: tick I023 + I024 ở sheet CanBo cho cán bộ tổng hợp Phòng TCTH; kiểm tra PHONG_SOAN ở KPI_CauHinh; Triển khai → Phiên bản mới; cập nhật GitHub v2.19.0.', ui.ButtonSet.OK);
+}
+
+/* ====================== PHẦN 28 · KIỂM KÊ – GÓI DANH SÁCH BÌ (v2.20.4) ======================
+   Gói theo bì cho máy: [mã vạch, số TSBĐ, "mã:sl,...", loại chi tiết, chủ sở hữu, người vay, cán bộ QHKH,
+   số lượng hồ sơ, "mã nhóm/ID TSBĐ core,..."]. Trường cuối giúp bộ phận quỹ tìm hồ sơ chưa thấy bì. */
+function kkGoiDs_(dot, key, rows) {
+  const bi = {}, order = [];
+  rows.forEach(r => {
+    const m = String(r[KD.MV] || '').trim(); if (!m) return;
+    let x = bi[m];
+    if (!x) { x = bi[m] = { ts: 0, c: {}, id: [], l: r[KD.LOAI], csh: r[KD.CSH], vay: r[KD.VAY], qh: r[KD.QHKH], sl: 0 }; order.push(m); }
+    x.ts++; x.c[r[KD.MA]] = (x.c[r[KD.MA]] || 0) + 1; x.sl += +r[KD.SL] || 0;
+    const id = String(r[KD.CORE] || '').trim(), nh = String(r[KD.MA] || '').trim();
+    if (id || nh) x.id.push(nh.replace(/[\/,]/g, ' ') + '/' + id.replace(/[\/,]/g, ' '));
+  });
+  const list = order.map(m => { const x = bi[m]; return [m, x.ts, Object.keys(x.c).map(k => k + ':' + x.c[k]).join(','), x.l, x.csh, x.vay, x.qh, x.sl, x.id.join(',')]; });
+  const docs = [];
+  for (let i = 0; i * KK_DS_GOI < list.length; i++) docs.push({ path: 'kkds/' + dot + '_' + key + '_' + i, data: { dot, tu: key, i, bi: list.slice(i * KK_DS_GOI, (i + 1) * KK_DS_GOI).map(x => x.join('\u001f')) } });
+  docs.n = order.length;
+  return docs;
+}
+
+/** Menu: viết lại gói danh sách bì của đợt đang chạy từ sheet KK_DL_<tủ>.
+ *  Không đụng kết quả quét (kkq), không đổi trạng thái chốt; số gói phải giữ nguyên như lúc nạp. */
+function kkCapNhatGoiDs() {
+  const ui = SpreadsheetApp.getUi(), h = fsGet_('kk/hien');
+  if (!h || !h.dot) { ui.alert('Kiểm kê', 'Chưa có đợt kiểm kê đang chạy.', ui.ButtonSet.OK); return; }
+  const f = kkFile_(), kq = [];
+  (h.tu || []).forEach(t => {
+    const sh = f.getSheetByName('KK_DL_' + t.key);
+    if (!sh || sh.getLastRow() < 2) { kq.push(t.key + ': không có sheet dữ liệu'); return; }
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 17).getDisplayValues(), docs = kkGoiDs_(h.dot, t.key, rows);
+    if (t.goi && docs.length !== +t.goi) { kq.push(t.key + ': số gói khác lúc nạp (' + docs.length + ' / ' + t.goi + ') – bỏ qua'); return; }
+    fsCommit_(docs); kq.push(t.key + ': ' + docs.n + ' bì, ' + docs.length + ' gói');
+  });
+  try { log_('', 'Hệ thống', 'Cập nhật gói danh sách bì kiểm kê', KK_APP, h.dot + ' · ' + kq.join('; '), ''); } catch (e) {}
+  ui.alert('Kiểm kê', 'Đã cập nhật danh sách bì (thêm mã nhóm, ID TSBĐ core):\n' + kq.join('\n') +
+    '\n\nCán bộ đóng và mở lại màn hình Kiểm kê để thấy thông tin mới.', ui.ButtonSet.OK);
 }
