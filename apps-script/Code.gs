@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.4 · 21/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.7 · 25/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -417,12 +417,12 @@ function route_(body) {
       case 'bt_get':    return apiBtGet_(body);
       case 'ta_load':   return apiTaLoad_(body);
       case 'ta_add':    return apiTaAdd_(body);
-      case 'ta_return': return apiTaReturn_(body);
-      case 'ta_undo':   return apiTaUndo_(body);
-      case 'ta_phieu_email': return apiTaPhieuEmail_(body);
-      case 'ta_cancel': return apiTaCancel_(body);
-      case 'ta_lap_lo': return apiTaLapLo_(body);
-      case 'ta_rut_lo': return apiTaRutLo_(body);
+      case 'ta_return': return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
+      case 'ta_undo':   return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
+      case 'ta_phieu_email': return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
+      case 'ta_cancel': return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
+      case 'ta_lap_lo': return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
+      case 'ta_rut_lo': return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
       case 'ta_ocr':    return apiTaOcr_(body);
       case 'uq_load':   return apiUqLoad_(body);
       case 'uq_ai':     return apiUqAi_(body);
@@ -1849,13 +1849,15 @@ function taOut_(x, user, cfg, today) {
 /* ---------- API ---------- */
 /** view: 'so' (I006: đang giữ + đã trả 60 ngày), 'huy' (thẻ đã hủy), 'bc' (I007: tất cả) */
 function apiTaLoad_(b) {
-  const view = ['so', 'huy', 'bc'].includes(b.view) ? b.view : 'so';
+  const view = ['so', 'huy', 'bc', 'giao'].includes(b.view) ? b.view : 'giao';
+  if (view === 'huy' || view === 'bc') return { error: 'closed', message: 'Chức năng này đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ máy thu từ chi nhánh đến các phòng.' };
   const g = taGuard_(b, view === 'bc' ? TA_APP_BC : (b.app === TA_APP_BC ? TA_APP_BC : TA_APP)); if (g.error) return g;
   const { user, cfg, role } = g, today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   let cards;
   try { cards = taCards_(cfg, role.scope); } catch (e) { if (String(e.message) === 'so_not_ready') return { error: 'not_configured', message: 'Sổ thẻ chưa được chuẩn bị. Quản trị chạy menu Cài đặt thẻ ATM.' }; throw e; }
   if (view === 'so') cards = cards.filter(x => x.tt === TA_ST.GIU || x.tt === TA_ST.CHO || (x.tt === TA_ST.TRA && taDays(x.ngayTra || x.xlNgay, today) <= 60));
   if (view === 'huy') cards = cards.filter(x => x.tt === TA_ST.HUY);
+  if (view === 'giao') cards = cards.filter(x => x.nguon === TA_NGUON.BG);
   cards.sort((a, c) => (c.ngayVao + c.nhapLuc).localeCompare(a.ngayVao + a.nhapLuc));
   return { ok: true, today, view, me: user.hoTen, role: { canEnter: role.canEnter, nhapPbs: role.nhapPbs, bgPbs: role.bgPbs, canReturn: role.canReturn, canCancel: role.canCancel, canLapLo: role.canLapLo, viewAll: role.viewAll, scope: role.scope, myPb: role.myPb },
     cfg: taPublicCfg_(cfg), cards: cards.map(x => taOut_(x, user, cfg, today)) };
@@ -1870,6 +1872,7 @@ function apiTaAdd_(b) {
   if (!n) return { error: 'invalid', message: 'Chọn phòng nhận thẻ.' };
   if (!role.nhapPbs.includes(n.pb)) return { error: 'forbidden', message: 'Tài khoản không được nhập thẻ vào sổ ' + n.pb + '.' };
   const banGiao = role.bgPbs.includes(n.pb), nguon = banGiao ? TA_NGUON.BG : TA_NGUON.TAI;
+  if (!banGiao) return { error: 'closed', message: 'Nhập thẻ tại phòng đã chuyển sang Không Gian Số máy tính nội bộ. Trên ứng dụng chỉ còn giao thẻ từ chi nhánh.' };
   const list = Array.isArray(b.cards) ? b.cards.slice(0, 30) : [];
   if (!list.length) return { error: 'invalid', message: 'Chưa có thẻ nào trong lô.' };
   const clean = [];
@@ -1886,7 +1889,7 @@ function apiTaAdd_(b) {
   try { lock.waitLock(10000); } catch (e) { return { error: 'busy', message: 'Hệ thống đang ghi dữ liệu khác, thử lại sau vài giây.' }; }
   let added = [];
   try {
-    const sh = taSheet_(n), all = taReadRows_(sh, n, cfg, true), cur = all.filter(x => x.tt === TA_ST.GIU || x.tt === TA_ST.CHO), used = new Set(all.map(x => x.ma));
+    const sh = taSheet_(n), all = taReadRows_(sh, n, cfg, true), cur = all.filter(x => (x.tt === TA_ST.GIU || x.tt === TA_ST.CHO) && taDays(x.ngayVao, Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) <= 30), used = new Set(all.map(x => x.ma));
     // Trùng: cùng 4 số đầu, 4 số cuối, họ tên với thẻ đang giữ ở phòng này
     const k = (so, ten) => { const p = taParseMask(so); return p ? p.dau.slice(0, 4) + p.cuoi + '|' + taKhongDau(ten) : ''; };
     const curKeys = cur.reduce((o, x) => (o[k(x.soThe, x.hoTen)] = x, o), {});
@@ -1915,18 +1918,18 @@ function apiTaAdd_(b) {
     else {
       try {
         const rows = added.map((a, i) => '<tr><td>' + (i + 1) + '</td><td>' + taEsc(a.ten || '(không tên)') + '</td><td>' + taEsc(taMaskView(a.so)) + '</td><td>' + taEsc(a.nh) + '</td><td>' +
-          taEsc(a.atm) + '</td><td>' + taEsc(a.ghiChu) + '</td></tr>').join('');
+          taEsc(a.atm) + '</td><td>' + taEsc(a.ghiChu) + '</td><td>' + taEsc(user.ad || user.hoTen) + '</td><td>' + taEsc(a.ma) + '</td></tr>').join('');
         MailApp.sendEmail({ to: n.emails.join(','), cc: n.cc.join(','), name: 'Không Gian Số Nội Bộ',
           subject: '[Thẻ ATM máy thu] ' + n.pb + ' nhận ' + added.length + ' thẻ ngày ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy'),
-          htmlBody: '<p>Kính gửi ' + taEsc(n.pb) + ',</p><p>Cán bộ ' + taEsc(user.hoTen) + ' đã bàn giao <b>' + added.length + ' thẻ ATM bị máy thu</b> vào sổ của phòng lúc ' +
+          htmlBody: '<p>Kính gửi ' + taEsc(n.pb) + ',</p><p>Cán bộ ' + taEsc(user.hoTen) + ' đã bàn giao <b>' + added.length + ' thẻ ATM bị máy thu</b> cho phòng lúc ' +
             Utilities.formatDate(new Date(), TZ, 'HH:mm dd/MM/yyyy') + ':</p><table border="1" cellpadding="5" style="border-collapse:collapse;font-family:Arial;font-size:13px">' +
-            '<tr style="background:#005993;color:#fff"><th>STT</th><th>Họ tên trên thẻ</th><th>Số thẻ</th><th>Ngân hàng</th><th>ATM thu thẻ</th><th>Ghi chú</th></tr>' + rows + '</table>' +
-            '<p>Thẻ đã có trong sổ trên Không Gian Số Nội Bộ → Thẻ ATM → Quản lý thẻ ATM bị máy thu.</p><p style="color:#888;font-size:12px">Email gửi tự động – ' + taEsc(cfg.tenCN) + '.</p>' });
+            '<tr style="background:#005993;color:#fff"><th>STT</th><th>Họ tên trên thẻ</th><th>Số thẻ</th><th>Ngân hàng</th><th>ATM thu thẻ</th><th>Ghi chú</th><th>Cán bộ giao</th><th>Mã giao</th></tr>' + rows + '</table>' +
+            '<p>Nhập sổ: mở Không Gian Số Nội Bộ (máy tính nội bộ) → Thẻ ATM máy thu → Nhập thẻ vào sổ. Bôi đen các dòng trong bảng trên, Ctrl+C rồi Ctrl+V một lần vào ô dán.</p><p style="color:#888;font-size:12px">Email gửi tự động – ' + taEsc(cfg.tenCN) + '.</p>' });
         mail = 'Đã gửi email cho ' + n.emails.join(', ') + '.';
       } catch (e) { mail = 'Chưa gửi được email: ' + e.message; }
     }
   }
-  return Object.assign(apiTaLoad_({ token: b.token, view: 'so' }), { added: added.map(a => a.ma), mail });
+  return Object.assign(apiTaLoad_({ token: b.token, view: 'giao' }), { added: added.map(a => a.ma), mail });
 }
 
 function taFind_(b, g, pbOverride) {
@@ -2116,6 +2119,9 @@ function apiTaCancel_(b) {
 /** Lịch hằng ngày: đúng thứ cấu hình thì gửi mỗi phòng danh sách thẻ đến hạn hủy. Chạy tay từ menu để gửi ngay. */
 function nhacHuyTheATM(e) {
   const cfg = taConfig_(true), manual = !(e && e.triggerUid);
+  // v2.20.7: nhắc hủy theo dõi trên Không Gian Số máy tính nội bộ
+  if (manual) { try { SpreadsheetApp.getUi().alert('Nhắc hủy thẻ ATM đã chuyển sang Không Gian Số máy tính nội bộ.'); } catch (x) {} }
+  return;
   const dow = +Utilities.formatDate(new Date(), TZ, 'u') % 7; // u: 1=Thứ Hai … 7=Chủ nhật
   if (!manual && (cfg.nhacThu === null || (cfg.nhacThu !== 'all' && cfg.nhacThu !== dow))) return;
   const report = [];
@@ -7511,8 +7517,8 @@ const KPI_CAUHINH_BAN_DAU = [
   ['VAI_TRO_QUAN_TRI', 'Quản trị hệ thống', 'Toàn quyền: soạn, duyệt, mở lại thẻ điểm, nạp dữ liệu'],
   ['NAM_HIEN_HANH', '2027', 'Năm thẻ điểm mở mặc định'],
   ['AI_BAT', 'TRUE', 'TRUE: Trợ lý AI đọc văn bản giao KPI (PDF) và rà soát thẻ điểm. Chỉ gửi nội dung văn bản / thẻ điểm, không gửi dữ liệu khách hàng'],
-  ['SMP_LOAI_TG', '2. Tiền gửi', 'Giá trị cột "Loại tài khoản*" cho tiền gửi trong file SMP (đúng danh sách chọn của mẫu)'],
-  ['SMP_LOAI_TV', '1.  Tiền vay', 'Giá trị cột "Loại tài khoản*" cho tiền vay (mẫu SMP có 2 dấu cách sau "1.")'],
+  ['SMP_LOAI_TG', '2. Tiền gửi', 'Giá trị cột "Loại tài khoản*" cho tiền gửi trong file SPM (đúng danh sách chọn của mẫu)'],
+  ['SMP_LOAI_TV', '1.  Tiền vay', 'Giá trị cột "Loại tài khoản*" cho tiền vay (mẫu SPM có 2 dấu cách sau "1.")'],
   ['ND_SO_DONG_PHAN', '30000', 'Số dòng tối đa mỗi phần file tải về; phần cuối đúng số này → cảnh báo có thể thiếu phần']
 ];
 const KPI_NAM_HEAD = ['Năm', 'Tên thẻ điểm', 'Trạng thái', 'Phiên bản', 'File JSON (ID)', 'Tổng trọng số', 'Số chỉ tiêu', 'Người sửa', 'Lúc sửa', 'Người gửi duyệt', 'Lúc gửi', 'Người duyệt', 'Lúc duyệt', 'Ý kiến'];
@@ -7687,16 +7693,19 @@ function apiKpiCoSo_(b) {
   });
   return { ok: true, coSo: out };
 }
-/** Số liệu SMP mới nhất cho bước kiểm thử KPI: theo cán bộ [phòng, AD, mã, TH năm trước, TH tháng trước, TH ngày] và theo phòng */
+/** Số liệu SPM mới nhất cho bước kiểm thử KPI: theo cán bộ [phòng, AD, mã, TH năm trước, TH tháng trước, TH ngày] và theo phòng */
 function apiKpiTh_(b) {
   const g = dhGuard_(b, KPI_APP); if (g.error) return g;
   if (!g.q.soan) return { error: 'forbidden', message: 'Chỉ cán bộ tổng hợp hoặc Quản trị dùng được bước kiểm thử.' };
-  const c = ndDocMoiNhat_('thcb'), p = ndDocMoiNhat_('thpb');
+  // b.ngay (yyyy-mm-dd): lấy đúng ngày số liệu đó (VD ngày chốt của bảng KPI Excel); không có thì lấy ngày mới nhất
+  const ngay = /^\d{4}-\d{2}-\d{2}$/.test(String(b.ngay || '')) ? String(b.ngay) : '';
+  const c = ndDocMoiNhat_('thcb', ngay), p = ndDocMoiNhat_('thpb', ngay);
+  const dsNgay = [...new Set(ndNkRows_(400).filter(x => (x.r[1] === 'thcb' || x.r[1] === 'thpb') && x.r[6]).map(x => ndIso_(x.r[0])).filter(Boolean))].sort().reverse();
   if (!c && !p) return { error: 'no_data', message: 'Chưa nạp file Tổng hợp chỉ tiêu theo cán bộ / theo phòng (màn hình Nạp dữ liệu hằng ngày).' };
   const dm = {}, ghi = r => { if (!dm[r[4]]) dm[r[4]] = [r[4], r[3], r[2], r[5]]; };
   const cb = c ? c.dl.map(r => { ghi(r); return [r[0], r[1], r[4], r[6], r[7], r[8]]; }) : [];
   const pb = p ? p.dl.map(r => { ghi(r); return [r[0], r[4], r[6], r[7], r[8]]; }) : [];
-  return { ok: true, ngay: c ? c.ngay : '', ngayPb: p ? p.ngay : '', cb, pb, dm: Object.values(dm) };
+  return { ok: true, ngay: c ? c.ngay : '', ngayPb: p ? p.ngay : '', cb, pb, dm: Object.values(dm), dsNgay };
 }
 /** Trợ lý AI: 'nhap' – đọc văn bản giao KPI (chữ hoặc ảnh trang) dựng bản nháp; 'rasoat' – rà soát thẻ điểm */
 function apiKpiAi_(b) {
@@ -7758,8 +7767,8 @@ function ndNkRows_(n) {
   return sh.getRange(last - k + 1, 1, k, ND_NK_HEAD.length).getDisplayValues().map((r, i) => ({ row: last - k + 1 + i, r }));
 }
 const ndIso_ = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s || '').trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(s || ''); };
-function ndDocMoiNhat_(loai) {
-  const rows = ndNkRows_(400).filter(x => x.r[1] === loai && x.r[6]).sort((a, b) => ndIso_(b.r[0]).localeCompare(ndIso_(a.r[0])) || b.row - a.row);
+function ndDocMoiNhat_(loai, ngay) {
+  const rows = ndNkRows_(400).filter(x => x.r[1] === loai && x.r[6] && (!ngay || ndIso_(x.r[0]) === ngay)).sort((a, b) => ndIso_(b.r[0]).localeCompare(ndIso_(a.r[0])) || b.row - a.row);
   for (const x of rows) { try { return Object.assign(ndGiaiNen_(DriveApp.getFileById(x.r[6]).getBlob()), { ngay: ndIso_(x.r[0]) }); } catch (e) {} }
   return null;
 }
@@ -7785,6 +7794,7 @@ function ndCapNhatDanhMuc_(dm) {
 function ndCapNhatDonVi_(dv) {
   if (!Array.isArray(dv) || !dv.length) return;
   const sh = kpiFile_().getSheetByName(KPI_SH.DV), pbs = Object.keys(phongBanMap_()), now = dhNow_();
+  try { if (/SMP/.test(sh.getRange(1, 1).getValue())) sh.getRange(1, 1).setValue('Mã phòng sau rà soát (SPM)'); } catch (e) {}
   const key = ma => String(ma || '').trim().replace(/^0+/, '');
   const khop = ten => { if (!String(ten || '').trim()) return '';
     const a = pbs.find(p => dhPhongKhop_(ten, { pb: p })); if (a) return a;
@@ -7831,7 +7841,7 @@ function apiNdLuu_(b) {
 function apiNdLog_(b) {
   const g = dhGuard_(b, ND_APP); if (g.error) return g; if (!g.q.soan) return { error: 'forbidden' };
   const ngay = String(b.ngay || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)) return { error: 'invalid' };
-  const m = b.meta || {}, gc = ['Tài khoản mới ' + (+m.moi || 0), 'xuất SMP ' + (+m.xuat || 0), 'nhiều cán bộ ' + (+m.nhieu || 0), 'KH mới ' + (+m.khMoi || 0), 'theo CIF ' + (+m.theoCif || 0), 'đã đúng ' + (+m.dung || 0), String(m.soSanh || '').slice(0, 60)].join(' · ');
+  const m = b.meta || {}, gc = ['Tài khoản mới ' + (+m.moi || 0), 'xuất SPM ' + (+m.xuat || 0), 'nhiều cán bộ ' + (+m.nhieu || 0), 'KH mới ' + (+m.khMoi || 0), 'theo CIF ' + (+m.theoCif || 0), 'đã đúng ' + (+m.dung || 0), String(m.soSanh || '').slice(0, 60)].join(' · ');
   ndFile_().getSheetByName(ND_SH.NK).appendRow([Utilities.formatDate(new Date(ngay + 'T12:00:00Z'), TZ, 'dd/MM/yyyy'), 'chuanhoa', 'Chuẩn hóa tài khoản mới', '', +m.xuat || 0, '', '', g.user.hoTen, g.user.id, dhNow_(), gc]);
   return { ok: true };
 }
@@ -7903,11 +7913,11 @@ function caiDatDieuHanh360() {
     ch.getRange(2, 1, KPI_CAUHINH_BAN_DAU.length, 3).setValues(KPI_CAUHINH_BAN_DAU); ch.getRange('B:C').setWrap(true); style(ch, [190, 300, 620]);
     const nm = kf.insertSheet(KPI_SH.NAM); nm.getRange(1, 1, 1, KPI_NAM_HEAD.length).setValues([KPI_NAM_HEAD]); style(nm, [60, 260, 100, 80, 200, 90, 80, 150, 130, 150, 130, 150, 130, 260]);
     const dm = kf.insertSheet(KPI_SH.DM); dm.getRange(1, 1, 1, 5).setValues([['Mã chỉ tiêu', 'Tên chỉ tiêu', 'Nhóm chỉ tiêu', 'ĐVT', 'Cập nhật']]); dm.getRange('A:A').setNumberFormat('@'); style(dm, [140, 460, 140, 100, 130]);
-    const dv = kf.insertSheet(KPI_SH.DV); dv.getRange(1, 1, 1, 4).setValues([['Mã phòng sau rà soát (SMP)', 'Tên trong dữ liệu', 'Phòng/Ban (sheet CanBo)', 'Cập nhật']]); dv.getRange('A:A').setNumberFormat('@'); style(dv, [180, 240, 240, 130]);
+    const dv = kf.insertSheet(KPI_SH.DV); dv.getRange(1, 1, 1, 4).setValues([['Mã phòng sau rà soát (SPM)', 'Tên trong dữ liệu', 'Phòng/Ban (sheet CanBo)', 'Cập nhật']]); dv.getRange('A:A').setNumberFormat('@'); style(dv, [180, 240, 240, 130]);
     const nk = kf.insertSheet(KPI_SH.NK); nk.getRange(1, 1, 1, 5).setValues([['Lúc', 'Năm', 'Người thực hiện', 'Hành động', 'Ghi chú']]); style(nk, [130, 60, 180, 200, 360]);
     const hd = kf.insertSheet(KPI_SH.HD); hd.setColumnWidth(1, 980);
     const L = ['HƯỚNG DẪN – THIẾT LẬP KPI (I023) – Không Gian Số Nội Bộ', '',
-      '1. KPI_CauHinh: phòng của cán bộ tổng hợp (PHONG_SOAN), vai trò duyệt (VAI_TRO_DUYET), năm mặc định, bật AI, giá trị cột Loại tài khoản của file SMP.',
+      '1. KPI_CauHinh: phòng của cán bộ tổng hợp (PHONG_SOAN), vai trò duyệt (VAI_TRO_DUYET), năm mặc định, bật AI, giá trị cột Loại tài khoản của file SPM.',
       '2. Cấp quyền: tick cột I023 (Thiết lập KPI) và I024 (Nạp dữ liệu hằng ngày) ở sheet CanBo cho cán bộ tổng hợp Phòng TCTH; Ban Giám đốc có I023 để duyệt.',
       '3. Cán bộ tổng hợp dựng thẻ điểm trên ứng dụng (mẫu theo văn bản 968 cho năm 2027 hoặc AI đọc văn bản mới), nhập kế hoạch, phân bổ, vị trí → Lưu → Gửi duyệt.',
       '4. Thẻ điểm gốc lưu dạng JSON ở thư mục KPI_The (mỗi lần lưu thêm 1 file phiên bản). Các sheet KPI_<năm>_... là bản đọc được, ghi lại mỗi lần lưu – sửa trên ứng dụng, không sửa tay ở đây.',
@@ -7926,13 +7936,13 @@ function caiDatDieuHanh360() {
       '2. Máy đọc file NGAY TRÊN MÁY, kiểm tra đủ phần (mỗi phần tối đa 30.000 dòng), cùng ngày, trùng dòng; chỉ gửi lên máy chủ số tổng hợp theo phòng / cán bộ / phân khúc / sản phẩm.',
       '3. KHÔNG có CIF, số tài khoản, tên khách hàng trên máy chủ. Máy chủ từ chối dữ liệu có cột thông tin khách hàng.',
       '4. Dữ liệu tổng hợp lưu ở thư mục DuLieuNgay/<năm-tháng>/<ngày>_<loại>.json.gz. Nạp lại cùng ngày + loại thì bản cũ bỏ vào thùng rác.',
-      '5. Chuẩn hóa tài khoản mới chạy trên máy: tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (ghi ở DL_NhatKy), đối chiếu thêm ảnh chụp ngày trước; tra CIF để đề xuất cán bộ quản lý, xuất file theo mẫu SMP.',
+      '5. Chuẩn hóa tài khoản mới chạy trên máy: tài khoản mới = Ngày mở TK sau ngày số liệu đã xử lý gần nhất (ghi ở DL_NhatKy), đối chiếu thêm ảnh chụp ngày trước; tra CIF để đề xuất cán bộ quản lý, xuất file theo mẫu SPM.',
       '6. Khóa nhóm: cán bộ tổng hợp tạo một lần; ảnh chụp số tài khoản và lịch sử CIF được mã hóa AES-256 trên máy rồi lưu ở thư mục KhoMaHoa. Máy khác nhập khóa nhóm một lần là dùng chung được. Quên khóa: Quản trị đặt lại (mất lịch sử đối chiếu, dữ liệu tổng hợp không ảnh hưởng).'];
     hd.getRange(1, 1, L.length, 1).setValues(L.map(x => [x])).setWrap(true); hd.getRange(1, 1).setFontWeight('bold').setFontSize(13).setFontColor('#005993');
   }
   ['KPI_The', 'DuLieuNgay', 'KhoMaHoa'].forEach(dhSub_);
   const m1 = dangKyUngDung_(KPI_APP, 'Thiết lập KPI', 'Thẻ điểm KPI theo năm: chỉ tiêu, trọng số, cơ chế, kế hoạch, phân bổ; Ban Giám đốc duyệt', ['Quản trị hệ thống', 'Giám đốc', 'Phó Giám đốc']);
-  const m2 = dangKyUngDung_(ND_APP, 'Nạp dữ liệu hằng ngày', 'Cán bộ tổng hợp nạp báo cáo hằng ngày, chuẩn hóa cán bộ quản lý tài khoản mới, xuất file SMP', ['Quản trị hệ thống']);
+  const m2 = dangKyUngDung_(ND_APP, 'Nạp dữ liệu hằng ngày', 'Cán bộ tổng hợp nạp báo cáo hằng ngày, chuẩn hóa cán bộ quản lý tài khoản mới, xuất file SPM', ['Quản trị hệ thống']);
   CacheService.getScriptCache().remove('dh_cfg'); lamMoiBoNhoDem(true);
   ui.alert('Điều hành 360°', (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : 'Các file đã có, giữ nguyên dữ liệu.\n') + (m1 ? 'Đã đăng ký I023 – Thiết lập KPI.\n' : '') + (m2 ? 'Đã đăng ký I024 – Nạp dữ liệu hằng ngày.\n' : '') +
     '\nThư mục: ' + root.getUrl() + '\n\nTiếp theo: tick I023 + I024 ở sheet CanBo cho cán bộ tổng hợp Phòng TCTH; kiểm tra PHONG_SOAN ở KPI_CauHinh; Triển khai → Phiên bản mới; cập nhật GitHub v2.19.0.', ui.ButtonSet.OK);

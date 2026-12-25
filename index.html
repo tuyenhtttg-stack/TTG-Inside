@@ -1185,7 +1185,7 @@ footer .shell{display:flex;flex-direction:column;align-items:center;gap:6px;padd
 .kk-tbl td.cl{color:#9B0E35;font-weight:700}
 .kk-list{display:flex;flex-direction:column}.kk-li{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}.kk-li:first-child{border-top:0}
 .kk-li code{font:600 13px ui-monospace,Menlo,monospace;color:var(--vtb-xanh-dam);white-space:nowrap}.kk-li span{color:var(--muted);min-width:0}
-.kk-nid{display:block;color:var(--vtb-xanh-dam);font-weight:600;font-variant-numeric:tabular-nums;word-break:break-word}.kk-li span small{display:block;font-size:12px;margin-top:2px}
+.ta-dong>.card~.card{display:none}\n.kk-nid{display:block;color:var(--vtb-xanh-dam);font-weight:600;font-variant-numeric:tabular-nums;word-break:break-word}.kk-li span small{display:block;font-size:12px;margin-top:2px}
 .kk-acts{display:flex;flex-wrap:wrap;gap:8px}.kk-acts .btn{flex:1 1 150px}
 .kk-up{border:2px dashed #9CCDE8;border-radius:16px;padding:18px;text-align:center;background:#F3FAFE;cursor:pointer;display:block}
 .kk-up b{display:block;color:var(--vtb-xanh-dam);font-size:15px}.kk-up small{color:var(--muted)}
@@ -1592,10 +1592,11 @@ body:has(#v-diem-atm:not([hidden])){overflow:hidden}
     <span class="scope" id="taScope"></span>
     <span class="upd" id="taUpd" role="status">Đang tải…</span>
     <div class="callout warn" id="taErr" hidden></div>
+    <div class="callout" style="margin:0"><span>Sổ thẻ, trả thẻ, chờ hủy, hủy thẻ và báo cáo đã chuyển sang <b>Không Gian Số máy tính nội bộ</b>. Màn hình này chỉ dùng để Điện toán giao thẻ máy thu đến các phòng và xem nhật ký giao thẻ.</span></div>
   </div>
 
   <div class="card" id="taEnter" hidden>
-    <h2>Nhập thẻ máy thu</h2>
+    <h2>Giao thẻ máy thu đến phòng</h2>
     <div class="field"><span class="lbl">Phòng nhận thẻ <i style="color:var(--vtb-do);font-style:normal">*</i></span><div class="seg" id="taPb" role="tablist"></div></div>
     <p class="hint" style="margin:0">Ngày vào sổ: <b id="taToday"></b></p>
     <div class="ta-cam">
@@ -1626,7 +1627,7 @@ body:has(#v-diem-atm:not([hidden])){overflow:hidden}
     <h2 id="taSoTitle">Sổ thẻ</h2>
     <div class="chips" id="taPbChips" hidden></div>
     <div class="ta-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <input class="inp" id="taQ" type="search" autocomplete="off" placeholder="Tìm theo tên (không cần dấu) hoặc 4 số cuối"></div>
+      <input class="inp" id="taQ" type="search" autocomplete="off" placeholder="Tìm theo tên (không cần dấu), 4 số cuối hoặc phòng"></div>
     <div class="sum-line" id="taSum"></div>
     <div class="stack" id="taSo" style="gap:10px"></div>
   </div>
@@ -1636,7 +1637,7 @@ body:has(#v-diem-atm:not([hidden])){overflow:hidden}
     <div class="cp-list" id="taRet"></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="taHuyCard" hidden>
     <h2>Tra cứu thẻ đã hủy</h2>
     <p class="lead" style="margin:0">Thẻ đã hủy không hiện trong sổ. Tìm lại khi khách hàng hỏi.</p>
     <button class="btn ghost" id="taHuyBtn">Mở tra cứu thẻ đã hủy</button>
@@ -1651,7 +1652,8 @@ body:has(#v-diem-atm:not([hidden])){overflow:hidden}
 
 <!-- ============ BÁO CÁO THẺ ATM MÁY THU (I007) ============ -->
 <section class="view" id="v-the-baocao" hidden>
- <div class="stack">
+ <div class="stack ta-dong">
+  <div class="card"><h2>Báo cáo thẻ ATM máy thu</h2><div class="callout" style="margin:0"><span>Báo cáo, chờ hủy và hủy thẻ đã chuyển sang <b>Không Gian Số máy tính nội bộ</b>. Trên ứng dụng này chỉ còn màn hình Giao thẻ ATM máy thu.</span></div></div>
   <div class="card">
     <div class="ta-top">
       <h2>Báo cáo thẻ ATM máy thu</h2>
@@ -3138,7 +3140,7 @@ boot();
 <section class="view nd" id="v-nap-du-lieu" hidden>
  <div class="stack">
   <div class="kk-hero"><span class="k">Điều hành 360° · Cán bộ tổng hợp</span><h2>Nạp dữ liệu hằng ngày và chuẩn hóa tài khoản mới</h2>
-   <p>Nạp cùng lúc các file tải về từ chương trình quản lý số liệu. File đọc ngay trên máy: CIF, số tài khoản, tên khách hàng không gửi lên máy chủ. Tài khoản mới được tra CIF để đề xuất cán bộ quản lý, xuất file SMP nạp theo lô.</p></div>
+   <p>Nạp cùng lúc các file tải về từ chương trình quản lý số liệu. File đọc ngay trên máy: CIF, số tài khoản, tên khách hàng không gửi lên máy chủ. Tài khoản mới được tra CIF để đề xuất cán bộ quản lý, xuất file SPM nạp theo lô.</p></div>
   <div id="ndBody" class="stack"></div>
  </div>
 </section>
@@ -3287,7 +3289,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.20.4 · 21/12/2026';
+const APP_VERSION='2.20.7 · 25/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -3335,15 +3337,14 @@ const TOOLKIT=[
   ]},
   {id:'dh360',vi:'Điều hành 360°',en:'360° Management',tools:[
     {id:'kpi',app:'I023',title:'Thiết lập KPI',desc:'Thẻ điểm KPI theo năm: chỉ tiêu, trọng số, cơ chế hoán đổi, kế hoạch, phân bổ; AI đọc văn bản giao; Ban Giám đốc duyệt.',icon:'target'},
-    {id:'nap-du-lieu',app:'I024',title:'Nạp dữ liệu hằng ngày',desc:'Nạp báo cáo tiền gửi, tiền vay, iPay, KDNT, tổng hợp chỉ tiêu; chuẩn hóa cán bộ quản lý tài khoản mới, xuất file SMP.',icon:'dbup'}
+    {id:'nap-du-lieu',app:'I024',title:'Nạp dữ liệu hằng ngày',desc:'Nạp báo cáo tiền gửi, tiền vay, iPay, KDNT, tổng hợp chỉ tiêu; chuẩn hóa cán bộ quản lý tài khoản mới, xuất file SPM.',icon:'dbup'}
   ]},
   {id:'qr',vi:'Mã QR',en:'QR Codes',tools:[
     {id:'qr-wifi',app:'I001',title:'Tạo QR kết nối WiFi',desc:'Từng bước tạo thẻ QR để khách quét là vào WiFi, không cần nhập mật khẩu.',icon:'wifi'},
     {id:'qr-tuychon',app:'I002',title:'Tạo QR theo yêu cầu',desc:'Mã cho link, số điện thoại, tin nhắn, email, danh thiếp, văn bản.',icon:'qrchat'}
   ]}
   ,{id:'the',vi:'Thẻ ATM',en:'ATM Cards',tools:[
-    {id:'the-atm',app:'I006',title:'Quản lý thẻ ATM bị máy thu',desc:'Chụp thẻ để nhập tự động, sổ thẻ theo phòng, trả thẻ và in phiếu BM09.',icon:'card'},
-    {id:'the-baocao',app:'I007',title:'Báo cáo thẻ ATM máy thu',desc:'Thẻ tồn, đã trả, quá hạn cần hủy; rà soát và hủy thẻ.',icon:'cardchart'}
+    {id:'the-atm',app:'I006',title:'Giao thẻ ATM máy thu',desc:'Điện toán giao thẻ máy thu từ chi nhánh đến các phòng; nhật ký giao thẻ.',icon:'card'}
   ]}
   ,{id:'ct',vi:'Công tác',en:'Business trips',tools:[
     {id:'so-cong-tac',app:'I009',title:'Sổ công tác',desc:'Đăng ký công tác, báo lãnh đạo phòng, xem số ngày lũy kế công tác phí trong tháng.',icon:'route'},
@@ -3769,7 +3770,7 @@ const taMatch=(x,q)=>{if(!q)return true;const k=taKhongDau(q).trim();if(/^\d{1,4
 /* ---------- Tải dữ liệu I006 ---------- */
 async function taLoad(){
   $('#taErr').hidden=true;$('#taUpd').textContent='Đang tải…';
-  const r=await taApi('ta_load',{view:'so'});
+  const r=await taApi('ta_load',{view:'giao'});
   if(!r.ok){$('#taUpd').textContent='';taErrShow($('#taErr'),r);return}
   taApply(r);
 }
@@ -3777,9 +3778,9 @@ function taApply(r){
   TA.d=r;const ro=r.role;
   $('#taUpd').textContent='Cập nhật lúc '+new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date())+(DEMO?' · dữ liệu xem thử':'');
   $('#taScope').textContent=ro.viewAll?'Tất cả phòng nhận thẻ':ro.myPb;
-  $('#taEnter').hidden=!ro.canEnter;
-  if(ro.canEnter)taRenderForm();
-  $('#taSoTitle').textContent=ro.canReturn?'Sổ thẻ '+ro.myPb:'Thẻ đã nhập';
+  const coGiao=(ro.bgPbs||[]).length>0;$('#taEnter').hidden=!coGiao;
+  if(coGiao)taRenderForm();
+  $('#taSoTitle').textContent='Nhật ký giao thẻ';
   const pbs=ro.scope;$('#taPbChips').hidden=pbs.length<2;
   if(pbs.length>1){if(TA.pbFilter&&!pbs.includes(TA.pbFilter))TA.pbFilter='';
     $('#taPbChips').innerHTML=['',...pbs].map(p=>`<button class="chip" aria-pressed="${TA.pbFilter===p}" data-p="${esc(p)}">${p?esc(p):'Tất cả'}</button>`).join('');
@@ -3789,7 +3790,7 @@ function taApply(r){
 
 /* ---------- Form nhập thẻ ---------- */
 function taRenderForm(){
-  const c=TA.d.cfg,ro=TA.d.role,np=ro.nhapPbs||c.phong.map(p=>p.pb),ph=c.phong.filter(p=>np.includes(p.pb)),pbs=ph.map(p=>p.pb);
+  const c=TA.d.cfg,ro=TA.d.role,np=ro.bgPbs||[],ph=c.phong.filter(p=>np.includes(p.pb)),pbs=ph.map(p=>p.pb);
   /* v1.7.0: chỉ hiện các sổ tài khoản được nhập; mặc định sổ của phòng mình */
   if(!pbs.includes(TA.pb))TA.pb=store.get('ta.pb')&&pbs.includes(store.get('ta.pb'))?store.get('ta.pb'):pbs.includes(ro.myPb)?ro.myPb:pbs[0]||'';
   $('#taPb').closest('.field').hidden=pbs.length<2;
@@ -3958,7 +3959,21 @@ function taCamHint(){const c=TA.d?.cfg;if(!c)return;const h=$('#taCamHint');if(h
 
 /* ---------- Sổ thẻ ---------- */
 $('#taQ').addEventListener('input',e=>{TA.q=e.target.value;taRenderSo()});
+/** Nhật ký giao thẻ: các thẻ bàn giao từ chi nhánh, mới nhất trước, chỉ xem */
 function taRenderSo(){
+  const d=TA.d;if(!d)return;const ro=d.role,inPb=x=>!TA.pbFilter||x.pb===TA.pbFilter;
+  const all=d.cards.filter(inPb),list=all.filter(x=>taMatch(x,TA.q)||(TA.q&&taKhongDau(x.pb).includes(taKhongDau(TA.q).trim()))).slice(0,300);
+  const thang=(d.today||'').slice(0,7),tt=all.filter(x=>(x.ngayVao||'').slice(0,7)===thang).length;
+  $('#taSum').innerHTML=`<span>Đã giao <b>${all.length}</b> thẻ${TA.q?' · khớp '+list.length:''}</span><span>Tháng này: <b>${tt}</b></span>`;
+  const g={};list.forEach(x=>(g[x.ngayVao||'']=g[x.ngayVao||'']||[]).push(x));
+  const ngays=Object.keys(g).sort().reverse();
+  $('#taSo').innerHTML=ngays.length?ngays.map((n,i)=>`<details class="ta-grp"${i<3||TA.q?' open':''}><summary>${esc(taDmy(n))}<span class="badge">${g[n].length}</span>${CHEV}</summary><div>${g[n].map(x=>`<div class="cp-it ta-it"><div class="cp-r1"><span class="cp-pb">${esc(x.hoTen||'(Thẻ không in tên)')}</span><span class="cp-date">${esc(x.pb.replace(/^Phòng /,''))}</span></div>
+    <div class="cp-meta">${esc(taMaskView(x.soThe))} · ${esc(x.nganHang)}${x.atm?' · '+esc(x.atm):''}${x.ghiChu?' · '+esc(x.ghiChu):''}</div>
+    <div class="cp-meta">Giao bởi ${esc(x.giaoBoi||'')}${x.nhapLuc?' · '+esc(x.nhapLuc):''}</div></div>`).join('')}</div></details>`).join('')
+    :`<div class="ta-empty">${TA.q?'Không tìm thấy thẻ phù hợp.':'Chưa có thẻ nào được giao.'}</div>`;
+  $('#taRetCard').hidden=true;
+}
+function taRenderSoCu(){
   const d=TA.d;if(!d)return;const c=d.cfg,ro=d.role;
   const inPb=x=>!TA.pbFilter||x.pb===TA.pbFilter;
   const giu=d.cards.filter(x=>(x.tt===TA_ST.GIU||x.tt===TA_ST.CHO)&&inPb(x)),list=giu.filter(x=>taMatch(x,TA.q));
@@ -4185,7 +4200,7 @@ $('#tbLoBtn').onclick=async()=>{
   TB.d=r;TB.sel=new Set();tbRender();toast(`Đã lập lô ${r.lo}: ${r.added} thẻ chờ hủy`+(r.skipped?` (bỏ qua ${r.skipped} thẻ không đủ điều kiện)`:''));
   const el=document.querySelector(`#tbLoList details[data-lo="${r.lo}"]`);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'})}
 };
-window.addEventListener('ttg:view',e=>{if(e.detail==='the-baocao')tbLoad()});
+/* I007 đã đóng (v2.20.7) */
 
 /* ---------- Xem thử (không có máy chủ): dữ liệu hư cấu ---------- */
 let TA_DEMO=null;
@@ -4214,7 +4229,7 @@ function taDemoInit(){
 async function taDemo(action,d){
   await new Promise(x=>setTimeout(x,300));if(!TA_DEMO)taDemoInit();const D=TA_DEMO,me='Tuyến (xem thử)',now=D.today;
   const all=D.cfg.phong.map(p=>p.pb),role={canEnter:true,nhapPbs:all,bgPbs:['Phòng DVKH','PGD An Hữu','PGD Ấp Bắc'],canReturn:true,canCancel:true,canLapLo:true,viewAll:true,scope:all,myPb:'Phòng DVKH'};
-  const out=view=>({ok:true,today:D.today,view,me,role,cfg:D.cfg,cards:D.cards.filter(x=>view==='bc'||(view==='huy'?x.tt===TA_ST.HUY:x.tt!==TA_ST.HUY)).map(x=>Object.assign({},x,{cuaToi:x.xlBoi===me,canUndo:x.tt===TA_ST.TRA&&x.xlBoi===me&&x.xlNgay===now}))
+  const out=view=>({ok:true,today:D.today,view,me,role,cfg:D.cfg,cards:D.cards.filter(x=>view==='giao'?x.nguon==='Bàn giao từ chi nhánh':view==='bc'||(view==='huy'?x.tt===TA_ST.HUY:x.tt!==TA_ST.HUY)).map(x=>Object.assign({},x,{cuaToi:x.xlBoi===me,canUndo:x.tt===TA_ST.TRA&&x.xlBoi===me&&x.xlNgay===now}))
     .sort((a,b)=>(b.ngayVao+b.nhapLuc).localeCompare(a.ngayVao+a.nhapLuc))});
   const find=ma=>D.cards.find(x=>x.ma===ma),hm=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
   if(action==='ta_load')return out(d.view||'so');
@@ -9968,6 +9983,8 @@ async function tpPlay(){
   const t0=performance.now(),c=$('#tpCv').getContext('2d');c.setTransform(.5,0,0,.5,0,0);
   const step=()=>{if(!TP.playing)return;const t=(performance.now()-t0)/1000;tcDraw(c,Math.min(t,st.dur),st);if(t>=st.dur+.4)return tpStop();TP.raf=requestAnimationFrame(step)};step();
 }
+/** Mở khóa âm thanh ngay trong thao tác bấm (iPhone chỉ cho AudioContext chạy khi được tạo/resume trong cử chỉ người dùng) */
+function tpUnlockAudio(){try{const AC=window.AudioContext||window.webkitAudioContext;TP.ac=TP.ac&&TP.ac.state!=='closed'?TP.ac:new AC();TP.ac.resume();const b=TP.ac.createBuffer(1,1,22050),s=TP.ac.createBufferSource();s.buffer=b;s.connect(TP.ac.destination);s.start(0)}catch(e){}}
 function tpStop(){TP.playing=false;cancelAnimationFrame(TP.raf);try{TP.src&&TP.src.stop()}catch(e){}TP.src=null;if(TP.ready){$('#tpPlay').classList.remove('on');tpRedraw(false)}}
 
 /* ---------- Xuất ảnh, video ---------- */
@@ -9993,11 +10010,14 @@ async function tpVideo(st,onProg){
     while(ve.encodeQueueSize>5)await new Promise(r=>setTimeout(r,4));
     if(i%5===0){onProg&&onProg(i/n*.92);await new Promise(r=>setTimeout(r))}}
   await ve.flush();ve.close();
-  if(audio){const ae=new AudioEncoder({output:(ch,m)=>mux.addAudioChunk(ch,m),error:e=>{err=e}});ae.configure({codec:codec.a[1],sampleRate:48000,numberOfChannels:2,bitrate:128000});
+  let soGoiAm=0;if(audio){const asc=new Uint8Array([0x11,0x90]);/* AAC-LC, 48 kHz, 2 kênh */
+    const ae=new AudioEncoder({output:(ch,m)=>{if(codec.a[0]==='aac'&&soGoiAm===0){m=m||{};m.decoderConfig=Object.assign({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2},m.decoderConfig||{});if(!m.decoderConfig.description||!m.decoderConfig.description.byteLength)m.decoderConfig.description=asc}soGoiAm++;mux.addAudioChunk(ch,m)},error:e=>{err=e}});
+    ae.configure({codec:codec.a[1],sampleRate:48000,numberOfChannels:2,bitrate:128000,...(codec.a[0]==='aac'?{aac:{format:'aac'}}:{})});
     const L=audio.getChannelData(0),R=audio.numberOfChannels>1?audio.getChannelData(1):L,N=Math.min(L.length,Math.round(st.dur*48000)),CH=4800;
     for(let o=0;o<N;o+=CH){const len=Math.min(CH,N-o),d=new Float32Array(len*2);d.set(L.subarray(o,o+len),0);d.set(R.subarray(o,o+len),len);
       const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:len,numberOfChannels:2,timestamp:Math.round(o/48000*1e6),data:d});ae.encode(ad);ad.close()}
     await ae.flush();ae.close()}
+  if(audio&&!soGoiAm&&!err)return tpVideoRec(st,onProg);/* bộ mã hóa âm thanh không ra dữ liệu */
   if(err)throw err;mux.finalize();onProg&&onProg(1);
   const chuan=codec.v[0]==='avc'&&(!audio||codec.a[0]==='aac');
   return{blob:new Blob([mux.target.buffer],{type:'video/mp4'}),ext:'mp4',note:chuan?'':'Máy này không có bộ mã hóa chuẩn H.264/AAC nên video có thể không phát được trên iPhone. Nên tạo bằng Chrome trên máy tính hoặc điện thoại Android.'};
@@ -10007,12 +10027,12 @@ async function tpVideoRec(st,onProg){
   const mime=window.MediaRecorder&&['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
   if(!mime)throw new Error('Trình duyệt này chưa tạo được thiệp video. Dùng Chrome bản mới, hoặc tạo thiệp ảnh.');
   const W=720,H=1280,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.setTransform(W/TCW,0,0,H/TCH,0,0);tcDraw(c,0,st);
-  const stream=cv.captureStream(30),ac=new (window.AudioContext||window.webkitAudioContext)();let src=null;
+  const riengAc=!(TP.ac&&TP.ac.state!=='closed'),stream=cv.captureStream(30),ac=riengAc?new (window.AudioContext||window.webkitAudioContext)():TP.ac;let src=null;try{await ac.resume()}catch(e){}
   if(st.nhac){const buf=await tpMusicBuf(st.nhac,st.dur,st.dip),dest=ac.createMediaStreamDestination();src=ac.createBufferSource();src.buffer=buf;src.connect(dest);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3e6}),chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   const done=new Promise(r=>{rec.onstop=r});rec.start();const t0=performance.now();src&&src.start();
   await new Promise(res=>{const step=()=>{const t=(performance.now()-t0)/1000;tcDraw(c,Math.min(t,st.dur),st);onProg&&onProg(Math.min(1,t/st.dur));t<st.dur+.2?requestAnimationFrame(step):res()};step()});
-  rec.stop();await done;try{ac.close()}catch(e){}
+  rec.stop();await done;if(riengAc)try{ac.close()}catch(e){}
   const mp4=mime.includes('mp4');
   return{blob:new Blob(chunks,{type:mime.split(';')[0]}),ext:mp4?'mp4':'webm',note:mp4?'':'Trình duyệt này chỉ xuất được định dạng WebM – Zalo có thể không phát. Nên tạo bằng Chrome bản mới.'};
 }
@@ -10029,7 +10049,7 @@ function tpOutput(box,o){ // o = {name, blob, note, summary}
   const sb=box.querySelector('[data-share]');if(sb)sb.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){}};
 }
 async function tpMake(kind){
-  if(TP.busy)return;const st=tpCheck();if(!st)return;tpStop();
+  if(TP.busy)return;const st=tpCheck();if(!st)return;tpStop();if(kind==='video')tpUnlockAudio();
   TP.busy=true;$('#tpOut').hidden=true;$('#tpProg').hidden=false;$('#tpBar').style.width='0';$('#tpProgTxt').textContent=kind==='video'?'Đang dựng video… giữ màn hình này mở':'Đang tạo ảnh…';
   ['tpVideo','tpAnh'].forEach(id=>$('#'+id).disabled=true);
   try{const r=kind==='video'?await tpVideo(st,p=>{$('#tpBar').style.width=Math.round(p*100)+'%'}):await tpImage(st);
@@ -10106,7 +10126,7 @@ async function tpLoadList(file){
 }
 async function tpBatch(kind){
   if(TP.busy||!TP.rows.length)return;if(!$('#tpMsg').value.trim()&&TP.rows.some(r=>!r.msg)){toast('Nhập lời chúc chung ở phần Lời chúc trước');$('#tpMsg').focus();return}
-  tpStop();TP.busy=true;$('#tpLoOut').hidden=true;$('#tpLoProg').hidden=false;['tpLoVideo','tpLoAnh','tpVideo','tpAnh'].forEach(id=>$('#'+id).disabled=true);
+  tpStop();if(kind==='video')tpUnlockAudio();TP.busy=true;$('#tpLoOut').hidden=true;$('#tpLoProg').hidden=false;['tpLoVideo','tpLoAnh','tpVideo','tpAnh'].forEach(id=>$('#'+id).disabled=true);
   const files=[],used={},n=TP.rows.length;let note='',loi=0;
   for(let i=0;i<n;i++){const r=TP.rows[i],st=tpState({xh:r.xh,ten:r.ten,tone:r.tone||undefined,msg:r.msg?r.msg.replace(/\{xungHo\}/g,r.xh||'Quý khách'):undefined,noPhoto:true,menh:tpMenhSt(r.menh,TP.menh&&r.menh&&r.menh.hanh===TP.menh.hanh?TP.menhPal:0)});
     if(!r.msg&&TP.canned>=0)st.msg=TP.cfg.loiChuc[TP.canned].text;
@@ -10555,7 +10575,7 @@ function kpSuaCT(i){
   const nguon=()=>{const n=c.nguon,N=P+'.nguon';
     if(n.loai==='ma')return `<div class="field"><label class="lbl">Mã chỉ tiêu hệ thống</label><input class="inp" data-b="${N}.ma" list="kpDm" placeholder="${dm.length?'Gõ để tìm trong '+dm.length+' mã':'Chưa có danh mục – nạp file Tổng hợp chỉ tiêu'}">
       <datalist id="kpDm">${dm.map(d=>`<option value="${esc(d.ma)}">${esc(d.ten)} (${esc(d.dvt||'')})</option>`).join('')}</datalist></div>
-      <div class="field"><label class="lbl">Cột giá trị</label><select class="inp" data-b="${N}.truong"><option value="thNgay">Thực hiện ngày</option><option value="thThang">TH tháng trước</option><option value="thNam">TH năm trước</option></select></div>`;
+      <div class="field"><label class="lbl">Cột giá trị</label><select class="inp" data-b="${N}.truong"><option value="thNgay">Thực hiện ngày</option><option value="thThang">TH tháng trước</option><option value="thNam">TH năm trước</option><option value="dNam">TH ngày − năm trước</option><option value="dThang">TH ngày − tháng trước</option></select></div>`;
     if(n.loai==='file')return `<div class="kp-g3"><div class="field"><label class="lbl">File</label><select class="inp" data-b="${N}.file" id="kpNf">${Object.entries(KP_FILE).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
       <div class="field"><label class="lbl">Chỉ số</label><select class="inp" data-b="${N}.do">${Object.entries(KP_DO[n.file||'tg']||{}).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
       <div class="field"><label class="lbl">Lọc nhóm phân khúc (để trống = tất cả)</label><input class="inp" data-b="${N}.loc" placeholder="VD: KHCN"></div></div>`;
@@ -10880,7 +10900,7 @@ function kpTheTuViTri(nam,F){
   t.chotCB={heSo:1.1,diemCN:null};return t}
 const kpTongVT=t=>{const n=t.viTri.length,ok=t.viTri.filter(v=>Math.abs(Object.values(v.ts||{}).reduce((a,x)=>a+(+x||0),0)-100)<0.01).length;return {n,ok}};
 
-/* ---------- Tab Kiểm thử dữ liệu: chấm lại bằng hệ thống, đối chiếu bảng KPI Excel và dữ liệu SMP ---------- */
+/* ---------- Tab Kiểm thử dữ liệu: chấm lại bằng hệ thống, đối chiếu bảng KPI Excel và dữ liệu SPM ---------- */
 function kpNorm(s){return dhKd(s).replace(/\s+/g,' ')}
 /** Đọc bảng KPI cán bộ Excel (sheet Chỉ tiêu, Thực hiện, Điểm) – chỉ trên máy */
 async function kpKtDoc(f){
@@ -10908,15 +10928,17 @@ async function kpKtDoc(f){
   const bo=s=>kpNorm(s).split(' ').filter(w=>w!=='thi'&&w!=='van').join(' '),daDung=()=>new Set(ds.filter(p=>p.u).map(p=>p.u.id));
   ds.filter(p=>!p.u).forEach(p=>{const d=daDung(),c=cbs.filter(u=>!d.has(u.id)&&bo(u.ten)===bo(p.ten));if(c.length===1){p.u=c[0];p.gan=1}});
   return {ten:f.name,ds,diemCN,cotKH:kh.cot,cotTH:th.cot,coDiem:!!D}}
-async function kpKtSmp(){const r=await kpApi('kpi_th',{});if(!r.ok){toast(r.message||'Chưa lấy được dữ liệu SMP');return null}
+async function kpKtSmp(ngay){const r=await kpApi('kpi_th',ngay?{ngay}:{});if(!r.ok){toast(r.message||'Chưa lấy được dữ liệu SPM');return null}
   const cb=new Map(),pb=new Map();(r.cb||[]).forEach(([p,ad,ma,nt,tt,ng])=>{const k=String(ad).toUpperCase();let o=cb.get(k);if(!o)cb.set(k,o={});const a=o[ma]=o[ma]||[0,0,0];[nt,tt,ng].forEach((x,i)=>a[i]+=+x||0)});
   (r.pb||[]).forEach(([p,ma,nt,tt,ng])=>{let o=pb.get(p);if(!o)pb.set(p,o={});o[ma]=[+nt||0,+tt||0,+ng||0]});
   const cbPb=new Map();(r.cb||[]).forEach(([p,ad,ma,nt,tt,ng])=>{const k=p+'\u001f'+ma;const a=cbPb.get(k)||[0,0,0];[nt,tt,ng].forEach((x,i)=>a[i]+=+x||0);cbPb.set(k,a)});
-  return {ngay:r.ngay,ngayPb:r.ngayPb,cb,pb,cbPb,dm:r.dm||[],nAd:cb.size}}
+  return {ngay:r.ngay,ngayPb:r.ngayPb,cb,pb,cbPb,dm:r.dm||[],nAd:cb.size,dsNgay:r.dsNgay&&r.dsNgay.length?r.dsNgay:[r.ngay].filter(Boolean)}}
 const KP_TRUONG={thNgay:2,thThang:1,thNam:0};
+/** Giá trị theo cột đã chọn; dNam/dThang = chênh lệch TH ngày so với năm/tháng trước (chỉ tiêu tăng trưởng) */
+const kpTruong=(a,tr)=>tr==='dNam'?(a[2]||0)-(a[0]||0):tr==='dThang'?(a[2]||0)-(a[1]||0):a[KP_TRUONG[tr||'thNgay']];
 function kpKtThSmp(K,c,ad){const n=c.nguon||{};if(n.loai!=='ma'||!n.ma||!ad)return null;const o=K.smp.cb.get(String(ad).toUpperCase());if(!o)return null;
-  let s=0,co=false;String(n.ma).split(/[+,]/).map(x=>x.trim()).filter(Boolean).forEach(m=>{const a=o[m];if(a){s+=a[KP_TRUONG[n.truong||'thNgay']];co=true}});return co?s*(+n.heSo||1):null}
-/** Tự ghép mã SMP cho từng chỉ tiêu: so số thực hiện SMP với cột Thực hiện của Excel (tỷ lệ khớp, tương quan, hệ số đơn vị) + độ giống tên.
+  let s=0,co=false;String(n.ma).split(/[+,]/).map(x=>x.trim()).filter(Boolean).forEach(m=>{const a=o[m];if(a){s+=kpTruong(a,n.truong);co=true}});return co?s*(+n.heSo||1):null}
+/** Tự ghép mã SPM cho từng chỉ tiêu: so số thực hiện SPM với cột Thực hiện của Excel (tỷ lệ khớp, tương quan, hệ số đơn vị) + độ giống tên.
  *  Mỗi mã chỉ ghép cho 1 chỉ tiêu; chỉ nhận khi khớp số ≥ 60%, hoặc tương quan ≥ 0,95 và tên gần giống, hoặc tên rất giống. */
 function kpKtTuGhep(){
   const K=KP.kt,t=KP.the;if(!K.smp)return 0;const dm=K.smp.dm,ds=(K.x&&K.x.ds||[]).filter(p=>p.u&&p.u.ad&&K.smp.cb.has(String(p.u.ad).toUpperCase()));
@@ -10941,10 +10963,10 @@ function kpKtChay(){
     const so={};cot.forEach(c=>so[c.ma]={kh:p.kh[c.ma]||0,th:p.th[c.ma]||0});const r=KPI.tinhCanBo(t,vt,so,opt(p));
     const lech=cot.filter(c=>p.d[c.ma]!=null&&Math.abs((r.kq[c.ma]||{diem:0}).diem-p.d[c.ma])>1e-6).map(c=>c.ma);
     const o={p,r,lech,dT:p.tong!=null?r.tong-p.tong:null,dC:p.chot!=null?r.chot-p.chot:null};
-    // chấm bằng thực hiện SMP (nếu có)
+    // chấm bằng thực hiện SPM (nếu có)
     if(K.smp&&p.u&&p.u.ad){const so2={};let co=0;cot.forEach(c=>{const v=kpKtThSmp(K,c,p.u.ad);so2[c.ma]={kh:p.kh[c.ma]||0,th:v==null?(p.th[c.ma]||0):v};if(v!=null)co++});o.rSmp=KPI.tinhCanBo(t,vt,so2,opt(p));o.coSmp=co}
     kq.may.push(o)});
-  // thực hiện SMP so với Excel theo chỉ tiêu
+  // thực hiện SPM so với Excel theo chỉ tiêu
   if(K.smp&&K.x)cot.forEach(c=>{const n0=c.nguon||{};if(!n0.ma){kq.th.push({c,chuaGhep:true});return}let n=0,khop=0,max=0,vd=null;
     K.x.ds.forEach(p=>{const y=p.th[c.ma];if(y==null||!p.u||!p.u.ad)return;const x=kpKtThSmp(K,c,p.u.ad);if(x==null)return;n++;const e=Math.abs(x-y)/Math.max(Math.abs(y),1e-9);if(e<=0.005||Math.abs(x-y)<0.01)khop++;else if(e>max){max=e;vd={ten:p.ten,smp:x,xl:y}}});
     kq.th.push({c,n,khop,max,vd})});
@@ -10973,56 +10995,58 @@ function kpKtBind1(){const K=KP.kt,t=KP.the,box=$('#kpKt1');if(!box||!K.x)return
   box.querySelectorAll('select[data-gt]').forEach(sel=>sel.onchange=()=>{const p=K.x.ds[+sel.dataset.gt];p.u=(KP.r.cb||[]).find(u=>u.id===sel.value)||null;p.gan=0;p.tay=1;box.innerHTML=kpKtTomTat();kpKtBind1()});
   const l=$('#kpKtLuuKH');if(l)l.onclick=()=>{t.keHoach.cb=t.keHoach.cb||{};t.ganViTri=t.ganViTri||{};let n=0;K.x.ds.forEach(p=>{if(!p.u)return;t.keHoach.cb[p.u.id]=Object.assign({},p.kh);if(p.vt)t.ganViTri[p.u.id]=t.viTri.find(v=>kpNorm(v.ten)===kpNorm(p.vt))?.ten||p.vt;n++});kpSoft();toast('Đã ghi kế hoạch và vị trí của '+n+' cán bộ – bấm "Lưu thay đổi"')}}
 function kpKtSmpHtml(){const K=KP.kt,s=K.smp,t=KP.the,ed=kpSua(),dm=s.dm,cot=t.chiTieu.filter(c=>c.kieu!=='diemtru');
-  return `<p class="hint">Theo cán bộ: ngày ${dhNgayVN(s.ngay)||'?'} · ${s.nAd} User AD · ${dm.length} mã chỉ tiêu${s.ngayPb?' · Theo phòng: ngày '+dhNgayVN(s.ngayPb):''}.${K.x?'':' Nạp bảng KPI Excel ở bước 1 để hệ thống tự ghép mã theo số liệu.'}</p>
+  return `<div class="field" style="max-width:320px"><label class="lbl">Ngày dữ liệu SPM (chọn đúng ngày chốt của bảng KPI Excel để so khớp)</label><select class="inp" id="kpKtNgay">${(s.dsNgay||[]).map(d=>`<option value="${esc(d)}"${d===s.ngay?' selected':''}>${dhNgayVN(d)}</option>`).join('')}</select></div>
+   <p class="hint">Theo cán bộ: ngày ${dhNgayVN(s.ngay)||'?'} · ${s.nAd} User AD · ${dm.length} mã chỉ tiêu${s.ngayPb?' · Theo phòng: ngày '+dhNgayVN(s.ngayPb):''}.${K.x?'':' Nạp bảng KPI Excel ở bước 1 để hệ thống tự ghép mã theo số liệu.'}</p>
    ${ed?`<div class="kp-add"><button class="btn sm ghost" id="kpKtGhep">Tự ghép mã chưa ghép (theo số liệu + tên)</button><button class="btn sm ghost" id="kpKtBo">Bỏ ghép tất cả</button></div>`:''}
-   <div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th style="width:32%">Chỉ tiêu</th><th>Mã SMP (nhiều mã: A+B)</th><th>Cột</th><th class="r">Hệ số</th><th>Độ khớp</th></tr></thead><tbody>
+   <div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th style="width:32%">Chỉ tiêu</th><th>Mã SPM (nhiều mã: A+B)</th><th>Cột</th><th class="r">Hệ số</th><th>Độ khớp</th></tr></thead><tbody>
    ${cot.map(c=>{const i=t.chiTieu.indexOf(c),n=c.nguon||{};return `<tr><td>${esc(c.ten)}<small>${esc(c.ma)}</small></td><td><input class="kp-in" data-b="chiTieu.${i}.nguon.ma" list="kpDmS" placeholder="chưa ghép"></td>
-     <td><select class="kp-in" data-b="chiTieu.${i}.nguon.truong"><option value="thNgay">TH ngày</option><option value="thThang">TH tháng trước</option><option value="thNam">TH năm trước</option></select></td><td><input class="kp-in r n" data-b="chiTieu.${i}.nguon.heSo" data-t="nnum"></td>
+     <td><select class="kp-in" data-b="chiTieu.${i}.nguon.truong"><option value="thNgay">TH ngày</option><option value="thThang">TH tháng trước</option><option value="thNam">TH năm trước</option><option value="dNam">TH ngày − năm trước</option><option value="dThang">TH ngày − tháng trước</option></select></td><td><input class="kp-in r n" data-b="chiTieu.${i}.nguon.heSo" data-t="nnum"></td>
      <td class="hint">${n.tuGhep?(n.tuGhep.khop!=null?n.tuGhep.khop+'% khớp · ':'')+'r = '+dhSo(n.tuGhep.r,3)+' · '+n.tuGhep.n+' CB':''}</td></tr>`}).join('')}</tbody></table>
    <datalist id="kpDmS">${dm.map(d=>`<option value="${esc(d[0])}">${esc(d[1])} (${esc(d[3]||'')})</option>`).join('')}</datalist></div>`}
 function kpKtKqHtml(){const K=KP.kt,q=K.kq,cot=KP.the.chiTieu;const may=q.may.filter(o=>o.r),loi=q.may.filter(o=>o.loi),khop=may.filter(o=>!o.lech.length&&(o.dT==null||Math.abs(o.dT)<1e-6)&&(o.dC==null||Math.abs(o.dC)<1e-6)).length;
   const thG=q.th.filter(x=>!x.chuaGhep),thK=thG.filter(x=>x.n&&x.khop===x.n).length,f2=n=>dhSo(n,2);
   return `<p class="hint">Chạy lúc ${esc(K.luc)}.</p><div class="kp-tiles">
    <div class="${!K.x?'':khop===may.length&&!loi.length?'g':'d'}"><small>Bộ máy chấm lại bảng Excel</small><b>${K.x?khop+' / '+q.may.length:'–'}</b></div>
-   <div class="${!thG.length?'':thK===thG.length?'g':'w'}"><small>Chỉ tiêu đã ghép mã: TH SMP khớp Excel${q.th.length-thG.length?' (chưa ghép '+(q.th.length-thG.length)+')':''}</small><b>${thG.length?thK+' / '+thG.length:'–'}</b></div>
+   <div class="${!thG.length?'':thK===thG.length?'g':'w'}"><small>Chỉ tiêu đã ghép mã: TH SPM khớp Excel${q.th.length-thG.length?' (chưa ghép '+(q.th.length-thG.length)+')':''}</small><b>${thG.length?thK+' / '+thG.length:'–'}</b></div>
    <div class="${q.cheo.length?'w':'g'}"><small>Tổng cán bộ ≠ số phòng</small><b>${K.smp?q.cheo.length+' cặp':'–'}</b></div>
    <div class="${q.ad.khongCo.length||q.ad.thieu.length?'w':'g'}"><small>User AD cần xử lý</small><b>${K.smp?q.ad.khongCo.length+q.ad.thieu.length:'–'}</b></div></div>
-   ${K.x?`<b class="kp-sub">Điểm cán bộ: hệ thống so với Excel</b><div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th>Cán bộ</th><th>Vị trí</th><th class="r">Tổng Excel</th><th class="r">Tổng hệ thống</th><th class="r">Chốt Excel</th><th class="r">Chốt hệ thống</th>${K.smp?'<th class="r">Điểm theo TH SMP</th>':''}<th>Ghi chú</th></tr></thead><tbody>
+   ${K.x?`<b class="kp-sub">Điểm cán bộ: hệ thống so với Excel</b><div class="kp-scroll" style="max-height:420px"><table class="kp-t"><thead><tr><th>Cán bộ</th><th>Vị trí</th><th class="r">Tổng Excel</th><th class="r">Tổng hệ thống</th><th class="r">Chốt Excel</th><th class="r">Chốt hệ thống</th>${K.smp?'<th class="r">Điểm theo TH SPM</th>':''}<th>Ghi chú</th></tr></thead><tbody>
     ${q.may.map(o=>o.loi?`<tr><td>${esc(o.p.ten)}</td><td>${esc(o.p.vt)}</td><td colspan="${K.smp?6:5}" class="kp-lech">${esc(o.loi)}</td></tr>`:`<tr><td>${esc(o.p.ten)}</td><td>${esc(o.p.vt)}</td><td class="r">${o.p.tong==null?'–':f2(o.p.tong)}</td><td class="r">${f2(o.r.tong)}</td><td class="r">${o.p.chot==null?'–':f2(o.p.chot)}</td><td class="r">${f2(o.r.chot)}</td>${K.smp?`<td class="r">${o.rSmp?f2(o.rSmp.tong)+(o.coSmp<cot.length?' <small>('+o.coSmp+' CT)</small>':''):'<small>không có AD</small>'}</td>`:''}
      <td class="${o.lech.length||(o.dT&&Math.abs(o.dT)>1e-6)?'kp-lech':'kp-ok'}">${o.lech.length?'Lệch: '+esc(o.lech.join(', ')):o.dT&&Math.abs(o.dT)>1e-6?'Lệch tổng '+f2(o.dT):'Khớp'}</td></tr>`).join('')}</tbody></table></div>`:''}
-   ${q.th.length?`<b class="kp-sub">Thực hiện từ SMP so với cột Thực hiện của Excel (lệch ≤ 0,5% coi là khớp)</b><div class="kp-scroll"><table class="kp-t"><thead><tr><th>Chỉ tiêu</th><th>Mã SMP</th><th class="r">Cán bộ so được</th><th class="r">Khớp</th><th>Lệch lớn nhất</th></tr></thead><tbody>
-    ${q.th.map(x=>`<tr><td>${esc(x.c.ten)}</td><td>${esc((x.c.nguon||{}).ma||'')}</td>${x.chuaGhep?'<td colspan="3" class="hint">Chưa ghép mã</td>':`<td class="r">${x.n}</td><td class="r ${x.n&&x.khop===x.n?'kp-ok':'kp-lech'}">${x.khop}</td><td class="hint">${x.vd?esc(x.vd.ten)+': SMP '+dhSo(x.vd.smp)+' / Excel '+dhSo(x.vd.xl)+' ('+dhSo(x.max*100,1)+'%)':''}</td>`}</tr>`).join('')}</tbody></table></div>
-    <p class="hint">Bảng KPI Excel chốt ở một ngày (VD 30/09), dữ liệu SMP là ngày nạp gần nhất – muốn khớp tuyệt đối thì tải báo cáo SMP đúng ngày chốt của bảng Excel.</p>`:''}
+   ${q.th.length?`<b class="kp-sub">Thực hiện từ SPM so với cột Thực hiện của Excel (lệch ≤ 0,5% coi là khớp)</b><div class="kp-scroll"><table class="kp-t"><thead><tr><th>Chỉ tiêu</th><th>Mã SPM</th><th class="r">Cán bộ so được</th><th class="r">Khớp</th><th>Lệch lớn nhất</th></tr></thead><tbody>
+    ${q.th.map(x=>`<tr><td>${esc(x.c.ten)}</td><td>${esc((x.c.nguon||{}).ma||'')}</td>${x.chuaGhep?'<td colspan="3" class="hint">Chưa ghép mã</td>':`<td class="r">${x.n}</td><td class="r ${x.n&&x.khop===x.n?'kp-ok':'kp-lech'}">${x.khop}</td><td class="hint">${x.vd?esc(x.vd.ten)+': SPM '+dhSo(x.vd.smp)+' / Excel '+dhSo(x.vd.xl)+' ('+dhSo(x.max*100,1)+'%)':''}</td>`}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">Bảng KPI Excel chốt ở một ngày (VD 30/09), dữ liệu SPM là ngày nạp gần nhất – muốn khớp tuyệt đối thì tải báo cáo SPM đúng ngày chốt của bảng Excel.</p>`:''}
    ${q.cheo.length?`<b class="kp-sub">Tổng các cán bộ khác số liệu theo phòng (${q.cheo.length} cặp, 30 cặp lệch nhiều nhất)</b><div class="kp-scroll"><table class="kp-t"><thead><tr><th>Phòng</th><th>Mã</th><th>Chỉ tiêu</th><th class="r">Σ cán bộ</th><th class="r">File theo phòng</th><th class="r">Lệch</th></tr></thead><tbody>
     ${q.cheo.slice(0,30).map(x=>`<tr><td>${esc(x.p)}</td><td>${esc(x.ma)}</td><td>${esc(x.ten)}</td><td class="r">${dhSo(x.cb)}</td><td class="r">${dhSo(x.pb)}</td><td class="r">${dhSo(x.e*100,1)}%</td></tr>`).join('')}</tbody></table></div><p class="hint">Chỉ tiêu đếm khách hàng có thể lệch do 1 khách hàng ghi nhận cho nhiều cán bộ – cần xem từng mã.</p>`:''}
-   ${q.ad.khongCo.length||q.ad.thieu.length?`<b class="kp-sub">User AD</b><ul class="kp-tl">${q.ad.khongCo.length?`<li class="no">${q.ad.khongCo.length} User AD có trong SMP nhưng không có ở sheet CanBo: ${esc(q.ad.khongCo.slice(0,20).join(', '))}${q.ad.khongCo.length>20?'…':''}</li>`:''}${q.ad.thieu.length?`<li class="no">${q.ad.thieu.length} cán bộ chưa khai User AD ở sheet CanBo: ${esc(q.ad.thieu.slice(0,15).map(u=>u.ten).join(', '))}${q.ad.thieu.length>15?'…':''}</li>`:''}</ul>`:''}`}
+   ${q.ad.khongCo.length||q.ad.thieu.length?`<b class="kp-sub">User AD</b><ul class="kp-tl">${q.ad.khongCo.length?`<li class="no">${q.ad.khongCo.length} User AD có trong SPM nhưng không có ở sheet CanBo: ${esc(q.ad.khongCo.slice(0,20).join(', '))}${q.ad.khongCo.length>20?'…':''}</li>`:''}${q.ad.thieu.length?`<li class="no">${q.ad.thieu.length} cán bộ chưa khai User AD ở sheet CanBo: ${esc(q.ad.thieu.slice(0,15).map(u=>u.ten).join(', '))}${q.ad.thieu.length>15?'…':''}</li>`:''}</ul>`:''}`}
 function kpTabKT(){
   const t=KP.the,box=$('#kpTab'),K=KP.kt=KP.kt&&KP.kt.nam===t.nam?KP.kt:{nam:t.nam},vt=kpTongVT(t);
-  box.innerHTML=`<div class="stack"><div class="card"><p class="hint" style="margin:0">Kiểm thử trước khi dùng thẻ điểm: (1) hệ thống chấm lại bảng KPI Excel đã chấm tay để kiểm tra trọng số, %HT tối đa, cách tính; (2) ghép chỉ tiêu với mã SMP và so số thực hiện; (3) kiểm tra chéo số liệu SMP. Dữ liệu cán bộ chỉ xử lý trên máy này.</p>
+  box.innerHTML=`<div class="stack"><div class="card"><p class="hint" style="margin:0">Kiểm thử trước khi dùng thẻ điểm: (1) hệ thống chấm lại bảng KPI Excel đã chấm tay để kiểm tra trọng số, %HT tối đa, cách tính; (2) ghép chỉ tiêu với mã SPM và so số thực hiện; (3) kiểm tra chéo số liệu SPM. Dữ liệu cán bộ chỉ xử lý trên máy này.</p>
     ${t.cheDo==='vitri'?`<p class="hint" style="margin:6px 0 0">Thẻ điểm theo vị trí: ${vt.ok}/${vt.n} vị trí đủ 100 điểm. Điểm chốt ≤ max(100, điểm chi nhánh × <input class="kp-in r n" style="width:70px;display:inline-block" data-b="chotCB.heSo" data-t="nnum">) – điểm chi nhánh <input class="kp-in r n" style="width:80px;display:inline-block" data-b="chotCB.diemCN" data-t="nnum" placeholder="lấy từ file"></p>`:''}</div>
    <div class="card"><div class="ta-top"><h2>1. Bảng KPI cán bộ đã chấm (Excel)</h2><label class="btn sm ghost" style="flex:none">Chọn file<input type="file" id="kpKtF" accept=".xlsx,.xls" hidden></label></div>
     <p class="hint">File có các sheet "Chỉ tiêu" (kế hoạch), "Thực hiện" và "Điểm" như bảng KPI cán bộ năm 2026.</p><div id="kpKt1">${K.x?kpKtTomTat():''}</div></div>
-   <div class="card"><div class="ta-top"><h2>2. Ghép chỉ tiêu với dữ liệu SMP</h2><button class="btn sm ghost" id="kpKtSmp" style="flex:none">${K.smp?'Lấy lại':'Lấy dữ liệu SMP đã nạp'}</button></div>
+   <div class="card"><div class="ta-top"><h2>2. Ghép chỉ tiêu với dữ liệu SPM</h2><button class="btn sm ghost" id="kpKtSmp" style="flex:none">${K.smp?'Lấy lại':'Lấy dữ liệu SPM đã nạp'}</button></div>
     <p class="hint">Dùng file "Tổng hợp chỉ tiêu theo cán bộ / theo phòng" của lần nạp gần nhất (màn hình Nạp dữ liệu hằng ngày).</p><div id="kpKt2">${K.smp?kpKtSmpHtml():''}</div></div>
    <div class="card"><div class="ta-top"><h2>3. Kết quả kiểm thử</h2>${K.kq?'<button class="btn sm ghost" id="kpKtX" style="flex:none">Xuất Excel</button>':''}</div>
-    <div id="kpKt3">${K.kq?kpKtKqHtml():'<p class="hint">Chọn file ở bước 1 và/hoặc lấy dữ liệu SMP ở bước 2, rồi bấm Chạy kiểm thử.</p>'}</div>
+    <div id="kpKt3">${K.kq?kpKtKqHtml():'<p class="hint">Chọn file ở bước 1 và/hoặc lấy dữ liệu SPM ở bước 2, rồi bấm Chạy kiểm thử.</p>'}</div>
     <button class="btn" id="kpKtRun" style="align-self:flex-start"${K.x||K.smp?'':' disabled'}>Chạy kiểm thử</button></div></div>`;
   kpBind(box);
   $('#kpKtF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('#kpKt1').innerHTML='<p class="hint">Đang đọc…</p>';
     try{K.x=await kpKtDoc(f);if(K.x.diemCN!=null&&t.chotCB&&t.chotCB.diemCN==null)t.chotCB.diemCN=K.x.diemCN;K.kq=null;kpTabKT()}catch(err){$('#kpKt1').innerHTML='<p class="callout warn">'+esc(err.message)+'</p>'}};
+  const kn=$('#kpKtNgay');if(kn)kn.onchange=async()=>{$('#kpKt2').innerHTML='<p class="hint">Đang lấy dữ liệu ngày '+dhNgayVN(kn.value)+'…</p>';const s=await kpKtSmp(kn.value);if(s){K.smp=s;K.kq=null}kpTabKT()};
   $('#kpKtSmp').onclick=async()=>{$('#kpKt2').innerHTML='<p class="hint">Đang lấy dữ liệu…</p>';const s=await kpKtSmp();if(s){K.smp=s;K.kq=null}kpTabKT()};
   const g=$('#kpKtGhep');if(g)g.onclick=()=>{const n=kpKtTuGhep();kpTabKT();toast(n?'Đã gợi ý mã cho '+n+' chỉ tiêu – kiểm tra cột Độ khớp':'Không tìm được mã khớp đủ tin cậy')};
-  const bo=$('#kpKtBo');if(bo)bo.onclick=()=>{if(!confirm('Bỏ ghép mã SMP của tất cả chỉ tiêu?'))return;t.chiTieu.forEach(c=>{if(c.nguon&&c.nguon.loai==='ma')c.nguon={loai:'ma',ma:'',truong:'thNgay',heSo:1}});kpTabKT()};
+  const bo=$('#kpKtBo');if(bo)bo.onclick=()=>{if(!confirm('Bỏ ghép mã SPM của tất cả chỉ tiêu?'))return;t.chiTieu.forEach(c=>{if(c.nguon&&c.nguon.loai==='ma')c.nguon={loai:'ma',ma:'',truong:'thNgay',heSo:1}});kpTabKT()};
   kpKtBind1();
   $('#kpKtRun').onclick=()=>{kpKtChay();kpTabKT();$('#kpKt3').scrollIntoView({block:'start',behavior:'smooth'})};
   const x=$('#kpKtX');if(x)x.onclick=kpKtXuat;
 }
 async function kpKtXuat(){const X=await dhXlsx(),K=KP.kt,q=K.kq,cot=KP.the.chiTieu.filter(c=>c.kieu!=='diemtru'),wb=X.utils.book_new();
-  if(K.x)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Cán bộ','Phòng','Vị trí','Tổng Excel','Tổng hệ thống','Chốt Excel','Chốt hệ thống','Điểm theo TH SMP','Chỉ tiêu lệch'].concat(cot.map(c=>c.ma+' (HT)'),cot.map(c=>c.ma+' (Excel)'))]
+  if(K.x)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Cán bộ','Phòng','Vị trí','Tổng Excel','Tổng hệ thống','Chốt Excel','Chốt hệ thống','Điểm theo TH SPM','Chỉ tiêu lệch'].concat(cot.map(c=>c.ma+' (HT)'),cot.map(c=>c.ma+' (Excel)'))]
     .concat(q.may.map(o=>o.loi?[o.p.ten,o.p.pb,o.p.vt,o.loi]:[o.p.ten,o.p.pb,o.p.vt,o.p.tong,o.r.tong,o.p.chot,o.r.chot,o.rSmp?o.rSmp.tong:'',o.lech.join(', ')].concat(cot.map(c=>(o.r.kq[c.ma]||{}).diem??''),cot.map(c=>o.p.d[c.ma]??''))))),'DiemCanBo');
-  if(q.th.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Mã','Chỉ tiêu','Mã SMP','Cột','Hệ số','Cán bộ so được','Khớp','Lệch lớn nhất (%)','Ví dụ']].concat(q.th.map(x=>{const n=x.c.nguon||{};return [x.c.ma,x.c.ten,n.ma||'',n.truong||'',n.heSo||'',x.n??'',x.khop??'',x.max!=null?Math.round(x.max*1000)/10:'',x.vd?x.vd.ten+': SMP '+x.vd.smp+' / Excel '+x.vd.xl:'']}))),'ThucHien');
+  if(q.th.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Mã','Chỉ tiêu','Mã SPM','Cột','Hệ số','Cán bộ so được','Khớp','Lệch lớn nhất (%)','Ví dụ']].concat(q.th.map(x=>{const n=x.c.nguon||{};return [x.c.ma,x.c.ten,n.ma||'',n.truong||'',n.heSo||'',x.n??'',x.khop??'',x.max!=null?Math.round(x.max*1000)/10:'',x.vd?x.vd.ten+': SPM '+x.vd.smp+' / Excel '+x.vd.xl:'']}))),'ThucHien');
   if(q.cheo.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['Phòng','Mã','Chỉ tiêu','Σ cán bộ','File theo phòng','Lệch (%)']].concat(q.cheo.map(x=>[x.p,x.ma,x.ten,x.cb,x.pb,Math.round(x.e*1000)/10]))),'CanBo_vs_Phong');
-  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['User AD có trong SMP, không có ở CanBo']].concat(q.ad.khongCo.map(a=>[a])).concat([[''],['Cán bộ chưa khai User AD','Phòng']]).concat(q.ad.thieu.map(u=>[u.ten,u.pb]))),'UserAD');
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['User AD có trong SPM, không có ở CanBo']].concat(q.ad.khongCo.map(a=>[a])).concat([[''],['Cán bộ chưa khai User AD','Phòng']]).concat(q.ad.thieu.map(u=>[u.ten,u.pb]))),'UserAD');
   dhTai('Kiem_thu_KPI_'+KP.the.nam+'.xlsx',new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]))}
 
 /* =====================================================================
@@ -11044,7 +11068,8 @@ function ndTrich(aoa,name){
   const has=k=>H.some(x=>x.startsWith(k));
   const type=has('ma chi tieu')?(has('user can bo')?'thcb':'thpb'):has('trang thai ipay')?'ipay':has('loi nhuan kdnt')?'kdnt':(has('du no tin dung ck')||has('nhom no'))?'tv':(has('so du ck')&&has('so tai khoan'))?'tg':'';
   const title=aoa.slice(0,h).map(r=>(r||[]).filter(x=>x!==''&&x!=null).join(' ')).join(' | ').slice(0,400);
-  const m=/_(\d+)\.xls/i.exec(name)||/\((\d+)\)\.xls/i.exec(name);const part=m?+m[1]:1;
+  // Số phần: bỏ hậu tố trình duyệt tự thêm khi tải trùng tên ("… (6).xlsx"), rồi mới đọc "_2.xlsx" / "phần 2"
+  const nm=String(name).replace(/\s*\(\d+\)(?=\.xls)/i,''),m=/(?:ph[aầ]n|part)[\s_-]*(\d+)/i.exec(nm)||/_(\d+)\.xls/i.exec(nm);const part=m?+m[1]:1;
   const d2=v=>{if(v==null||v==='')return'';if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
     const s=String(v).trim(),x=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);if(x)return x[3]+'-'+x[2].padStart(2,'0')+'-'+x[1].padStart(2,'0');const y=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);return y?y[0]:''};
   const num=v=>typeof v==='number'?v:(v===''||v==null?0:(+String(v).replace(/,/g,'')||0));
@@ -11298,16 +11323,16 @@ function ndTabCh(){
   const lst=C.kq.filter(o=>(ND.loc==='all'||(ND.loc==='can'?o.st!=='dung':o.st===ND.loc))&&(!ND.tim||String(o.stk).endsWith(ND.tim)||String(o.cif).endsWith(ND.tim)||dhKd(o.ad+' '+o.tam).includes(dhKd(ND.tim))));
   const ads=[...new Set(['tg','tv'].flatMap(t=>(ND.rows[t]||[]).map(r=>r[2])).filter(Boolean))].sort(),pbs=new Map();['tg','tv'].forEach(t=>(ND.rows[t]||[]).forEach(r=>{if(r[3])pbs.set(r[3],r[4])}));
   const ST={nhieu:['Nhiều cán bộ','y'],moi:['KH mới','p'],mot:['Theo CIF','b'],dung:['Đã đúng','g']},hien=lst.slice(0,ND.trang*150);
-  box.innerHTML=`<div class="stack"><div class="card"><div class="ta-top"><h2>Tài khoản mới ngày ${dhNgayVN(C.ngay)}</h2><button class="btn sm" id="ndSmp" style="flex:none"${smpCo?'':' disabled'}>Xuất file SMP (${smpCo} dòng)</button></div>
+  box.innerHTML=`<div class="stack"><div class="card"><div class="ta-top"><h2>Tài khoản mới ngày ${dhNgayVN(C.ngay)}</h2><button class="btn sm" id="ndSmp" style="flex:none"${smpCo?'':' disabled'}>Xuất file SPM (${smpCo} dòng)</button></div>
     <p class="hint">Tài khoản mới = Ngày mở TK sau ngày ${dhNgayVN(C.moc)}${ndMoc(C.ngay)===C.moc?' (ngày số liệu đã xử lý gần nhất, theo máy chủ)':''}${C.truoc?', cộng tài khoản mới xuất hiện so với ảnh chụp ngày '+dhNgayVN(C.truoc)+(C.theoAnh?' ('+C.theoAnh+' tài khoản)':''):''}. ${fmtN(C.soTk)} tài khoản trong file. Tra CIF trên toàn bộ tài khoản cũ (tiền gửi + tiền vay) và lịch sử CIF${C.khoa?' (đồng bộ mã hóa qua Drive)':' trên máy này'}.</p>
     ${C.loiAnh?`<p class="callout warn" style="margin:0">${esc(C.loiAnh)} – vẫn lọc theo Ngày mở TK.</p>`:''}${!C.khoa?'<p class="callout info" style="margin:0">Chưa mở khóa nhóm trên máy này: ảnh chụp và lịch sử CIF chỉ có trên máy. Mở khóa ở bước 1 để dùng chung giữa các máy.</p>':''}
     <details class="nd-opt"><summary>Tùy chọn so sánh và quy tắc</summary><div class="kp-g3">
      <div class="field"><label class="lbl">Tài khoản có Ngày mở TK sau ngày</label><input class="inp" type="date" id="ndTu" value="${esc(C.moc)}"></div>
      <div class="field"><label class="lbl">Đối chiếu thêm ảnh chụp ngày</label><select class="inp" id="ndSnap"><option value="-">Không đối chiếu</option>${C.dsAnh.map(s=>`<option value="${s}"${s===C.truoc?' selected':''}>${dhNgayVN(s)}</option>`).join('')}</select></div>
      <div class="field"><label class="lbl">CIF có nhiều cán bộ</label><select class="inp" id="ndQt"><option value="sodu"${ND.opt.qt==='sodu'?' selected':''}>Chọn cán bộ có số dư lớn nhất</option><option value="daumoi"${ND.opt.qt==='daumoi'?' selected':''}>Ưu tiên cán bộ "Đầu mối QLKH"</option></select></div>
-     <div class="field"><label class="lbl">Loại TK tiền gửi (cột C file SMP)</label><input class="inp" id="ndLtg" value="${esc(store.get('nd.ltg')||cfg.smpTG||'2. Tiền gửi')}"></div>
+     <div class="field"><label class="lbl">Loại TK tiền gửi (cột C file SPM)</label><input class="inp" id="ndLtg" value="${esc(store.get('nd.ltg')||cfg.smpTG||'2. Tiền gửi')}"></div>
      <div class="field"><label class="lbl">Loại TK tiền vay</label><input class="inp" id="ndLtv" value="${esc(store.get('nd.ltv')||cfg.smpTV||'1.  Tiền vay')}"></div>
-     <div class="field"><span class="lbl">Mẫu file SMP</span><label class="btn sm ghost" style="flex:none">Đổi mẫu (.xlsx)<input type="file" id="ndMau" accept=".xlsx" hidden></label><small class="hint" id="ndMauT"></small></div></div>
+     <div class="field"><span class="lbl">Mẫu file SPM</span><label class="btn sm ghost" style="flex:none">Đổi mẫu (.xlsx)<input type="file" id="ndMau" accept=".xlsx" hidden></label><small class="hint" id="ndMauT"></small></div></div>
      <button class="btn sm ghost" id="ndLai" style="align-self:flex-start">Lọc lại</button></details>
     <div class="nd-k4">${[['can','Cần rà soát'],['nhieu','Nhiều cán bộ (tô vàng)'],['moi','KH mới hoàn toàn'],['mot','Theo CIF'],['dung','Đã đúng']].map(([k,v])=>`<button data-loc="${k}" aria-pressed="${ND.loc===k}" class="${k}"><small>${v}</small><b>${fmtN(dem(k))}</b></button>`).join('')}</div>
     <input class="inp" id="ndTim" placeholder="Tìm theo 4 số cuối tài khoản / CIF hoặc User AD" value="${esc(ND.tim)}" style="min-height:42px">
@@ -11318,7 +11343,7 @@ function ndTabCh(){
     <datalist id="ndAds">${ads.map(a=>`<option value="${esc(a)}">`).join('')}</datalist></div>
     ${lst.length>hien.length?`<button class="btn ghost" id="ndThem">Xem thêm (${fmtN(lst.length-hien.length)} dòng)</button>`:''}
     ${!C.kq.length?'<p class="callout ok">Không có tài khoản mới.</p>':''}
-    <p class="hint">Số CIF và số tài khoản đầy đủ chỉ có trong file SMP tải về máy; màn hình hiển thị dạng che. Sửa ô phòng hoặc User AD thì dòng được ghi "Điều chỉnh tay" ở cột Lý do.</p></div></div>`;
+    <p class="hint">Số CIF và số tài khoản đầy đủ chỉ có trong file SPM tải về máy; màn hình hiển thị dạng che. Sửa ô phòng hoặc User AD thì dòng được ghi "Điều chỉnh tay" ở cột Lý do.</p></div></div>`;
   box.querySelectorAll('[data-loc]').forEach(b=>b.onclick=()=>{ND.loc=b.dataset.loc;ND.trang=1;ndTabCh()});
   const tim=$('#ndTim');tim.oninput=()=>{clearTimeout(ndTabCh.t);ndTabCh.t=setTimeout(()=>{ND.tim=tim.value.trim();ND.trang=1;ndTabCh();const x=$('#ndTim');x.focus();x.setSelectionRange(x.value.length,x.value.length)},350)};
   const th=$('#ndThem');if(th)th.onclick=()=>{ND.trang++;ndTabCh()};
@@ -11331,21 +11356,21 @@ function ndTabCh(){
   $('#ndLai').onclick=rerun;['#ndSnap','#ndQt'].forEach(s=>$(s).onchange=rerun);
   $('#ndLtg').onchange=e=>store.set('nd.ltg',e.target.value);$('#ndLtv').onchange=e=>store.set('nd.ltv',e.target.value);
   ndKv('kv','mauSmp').then(m=>{const x=$('#ndMauT');if(x)x.textContent=m?'Đang dùng mẫu: '+m.ten:'Đang dùng mẫu mặc định (File_tao_moi_chinh_sua_DCDLN_theo_lo)'});
-  $('#ndMau').onchange=async e=>{const f=e.target.files[0];if(!f)return;await ndKv('kv','mauSmp',{ten:f.name,buf:await f.arrayBuffer()});ndTabCh();toast('Đã lưu mẫu SMP trên máy này')};
+  $('#ndMau').onchange=async e=>{const f=e.target.files[0];if(!f)return;await ndKv('kv','mauSmp',{ten:f.name,buf:await f.arrayBuffer()});ndTabCh();toast('Đã lưu mẫu SPM trên máy này')};
   $('#ndSmp').onclick=ndXuatSmp;
 }
-function ndSmpBtn(){const b=$('#ndSmp');if(!b||!ND.ch)return;const n=ND.ch.kq.filter(o=>o.chon).length;b.textContent='Xuất file SMP ('+n+' dòng)';b.disabled=!n}
-/** Xuất file theo mẫu SMP: giữ nguyên tiêu đề, độ rộng cột, danh sách chọn của mẫu; dòng nhiều cán bộ tô vàng */
+function ndSmpBtn(){const b=$('#ndSmp');if(!b||!ND.ch)return;const n=ND.ch.kq.filter(o=>o.chon).length;b.textContent='Xuất file SPM ('+n+' dòng)';b.disabled=!n}
+/** Xuất file theo mẫu SPM: giữ nguyên tiêu đề, độ rộng cột, danh sách chọn của mẫu; dòng nhiều cán bộ tô vàng */
 async function ndXuatSmp(){
   const C=ND.ch,rows=C.kq.filter(o=>o.chon);if(!rows.length)return;
   const bad=rows.filter(o=>!o.ma9);if(bad.length){toast(bad.length+' dòng chưa có mã phòng sau điều chỉnh');return}
   const X=await dhXlsx(),m=await ndKv('kv','mauSmp');let buf=m&&m.buf;
-  if(!buf){const r=await fetch('lib/mau_smp_dcdln.xlsx');if(!r.ok){toast('Không tải được mẫu SMP');return}buf=await r.arrayBuffer()}
+  if(!buf){const r=await fetch('lib/mau_smp_dcdln.xlsx');if(!r.ok){toast('Không tải được mẫu SPM');return}buf=await r.arrayBuffer()}
   const ltg=$('#ndLtg').value,ltv=$('#ndLtv').value;
   const blob=new Blob([ndGhiSmp(X,new Uint8Array(buf),rows.map(o=>({v:[o.cif,o.stk,o.t==='tv'?ltv:ltg,o.ma9,o.ad||'',o.ly],mau:o.st==='nhieu'?'y':o.st==='moi'?'p':''})))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   dhTai('DCDLN_theo_lo_'+C.ngay.replace(/-/g,'')+'.xlsx',blob);
   ndApi('nd_log',{ngay:C.ngay,loai:'chuanhoa',meta:{moi:C.kq.length,xuat:rows.length,nhieu:C.kq.filter(o=>o.st==='nhieu').length,khMoi:C.kq.filter(o=>o.st==='moi').length,dung:C.kq.filter(o=>o.st==='dung').length,theoCif:C.kq.filter(o=>o.st==='mot').length,soSanh:'mo sau '+C.moc+(C.truoc?' + anh chup '+C.truoc:'')}});
-  toast('Đã xuất '+rows.length+' dòng – nạp file vào SMP theo lô');
+  toast('Đã xuất '+rows.length+' dòng – nạp file vào SPM theo lô');
 }
 /** Ghi dữ liệu vào sheet đầu của mẫu (giữ tiêu đề dòng 1–2), thêm kiểu tô vàng / hồng */
 function ndGhiSmp(X,u8,ds){

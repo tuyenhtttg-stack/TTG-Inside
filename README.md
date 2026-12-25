@@ -26,6 +26,21 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.20.7 · 25/12/2026 – Thiệp video có âm thanh trên iPhone · Thẻ ATM máy thu chỉ còn giao thẻ
+- Thiệp video (I013): mở khóa âm thanh ngay khi bấm tạo (iPhone chỉ cho phát/ghi âm khi AudioContext được mở trong thao tác bấm); bộ dựng WebCodecs thêm cấu hình AAC (AudioSpecificConfig) khi Safari không trả, ghi AAC dạng thô; nếu bộ mã hóa âm thanh không ra dữ liệu thì tự chuyển sang ghi hình trực tiếp; cách ghi hình trực tiếp dùng AudioContext đã mở khóa.
+- Thẻ ATM máy thu: phần quản lý đã chuyển sang Không Gian Số máy tính nội bộ. I006 đổi tên "Giao thẻ ATM máy thu": chỉ còn Điện toán giao thẻ từ chi nhánh đến các phòng (có email) và Nhật ký giao thẻ (chỉ xem). Ẩn sổ thẻ, trả thẻ, tra cứu đã hủy; I007 Báo cáo đóng.
+- Email bàn giao thẻ: bảng thêm 2 cột Cán bộ giao (User AD), Mã giao; hướng dẫn bôi đen các dòng, Ctrl+C rồi Ctrl+V một lần vào ô dán ở Không Gian Số máy tính nội bộ → Thẻ ATM máy thu → Nhập thẻ vào sổ. Cảnh báo trùng chỉ so với thẻ giao trong 30 ngày; tắt email nhắc hủy.
+- Apps Script v2.20.7: ta_return, ta_undo, ta_phieu_email, ta_cancel, ta_lap_lo, ta_rut_lo trả "đã chuyển sang KGS nội bộ"; ta_add chỉ nhận bàn giao từ chi nhánh; ta_load view 'giao'.
+
+## v2.20.6 · 23/12/2026 – Ghép mã SPM: chọn ngày dữ liệu, cột chênh lệch; đổi tên hiển thị SMP → SPM
+- Tab Kiểm thử dữ liệu, bước 2: ô "Ngày dữ liệu SPM" chọn đúng ngày đã nạp (VD 30/09/2026 – ngày chốt của bảng KPI Excel) để tự ghép mã theo số liệu chính xác; mặc định ngày mới nhất.
+- Cột giá trị thêm "TH ngày − năm trước" và "TH ngày − tháng trước" cho các chỉ tiêu tăng trưởng (delta).
+- Đổi chữ hiển thị "SMP" thành "SPM" (tên đúng của chương trình quản lý số liệu). Tham số SMP_LOAI_TG / SMP_LOAI_TV giữ nguyên tên.
+- Apps Script v2.20.6: kpi_th nhận tham số ngày và trả danh sách ngày đã nạp.
+
+## v2.20.5 · 22/12/2026 – Nạp dữ liệu: nhận đúng số phần khi file bị trình duyệt đổi tên
+- File tải trùng tên bị trình duyệt thêm hậu tố " (6)" ("ChiTietTG_1 (6).xlsx") trước đây bị đọc thành phần 6, báo nhầm "thiếu phần / trùng phần". Nay bỏ hậu tố này trước khi đọc số phần; nhận thêm dạng "phần 2", "part2".
+
 ## v2.20.4 · 21/12/2026 – Kiểm kê: danh sách "Chưa thấy bì" hiện mã nhóm TSBĐ và ID core
 - Mỗi bì chưa thấy hiện dòng đậm "Nhóm <mã TSBĐ trong core> · ID core <ID TSBĐ core>" (bì nhiều TSBĐ liệt kê đủ ID), dòng dưới giữ loại, số TSBĐ, chủ sở hữu, QHKH. Ô tìm kiếm tìm được theo mã nhóm và ID core.
 - Apps Script v2.20.4: gói danh sách bì thêm trường "mã nhóm/ID core"; menu "Kiểm kê: cập nhật danh sách bì (thêm mã nhóm, ID core)" viết lại gói của đợt đang chạy từ sheet KK_DL_<tủ>, không đụng kết quả quét và trạng thái chốt.
