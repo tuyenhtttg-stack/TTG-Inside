@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.20.7 · 25/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.21.0 · 29/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -101,6 +101,8 @@ function onOpen() {
     .addItem('Kiểm kê: cập nhật danh sách bì (thêm mã nhóm, ID core)', 'kkCapNhatGoiDs')
     .addItem('Xóa dữ liệu kiểm kê thử (trước khi chạy thật)', 'xoaDuLieuKiemKeThu')
     .addItem('Cài đặt / cập nhật Điều hành 360° (I023, I024)', 'caiDatDieuHanh360')
+    .addItem('Cài đặt / cập nhật Bản tin Chi bộ (I025)', 'caiDatBanTinChiBo')
+    .addItem('Bản tin Chi bộ: tìm mã giọng Vbee', 'cbtTimMaGiong')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -376,7 +378,7 @@ function kiemTraDuLieu() {
 }
 
 function lamMoiBoNhoDem(silent) {
-  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc', 'dh_cfg']);
+  CacheService.getScriptCache().removeAll([CACHE_KEY, 'ta_cfg', 'uq_cfg', 'sct_cfg', 'cp_cfg', 'tl_cfg', 'atm_data2', 'dt_cfg', 'thiep_cfg', 'gv_cfg', 'np_ds', 'ht_cfg', 'fs_cfg', 'kk_cfg', 'kk_pc', 'dh_cfg', 'cbt_cfg']);
   fsSsDirty_();
   if (silent === true) return;
   let kq = ''; try { kq = hamNong(true); } catch (e) {}   // dựng lại bộ nhớ đệm ngay để cán bộ không phải chờ
@@ -496,6 +498,14 @@ function route_(body) {
       case 'nd_khoa_tao': return apiNdKhoaTao_(body);
       case 'nd_kho_put': return apiNdKhoPut_(body);
       case 'nd_kho_get': return apiNdKhoGet_(body);
+      case 'cbt_info':    return apiCbtInfo_(body);
+      case 'cbt_mo':      return apiCbtMo_(body);
+      case 'cbt_luu':     return apiCbtLuu_(body);
+      case 'cbt_xoa':     return apiCbtXoa_(body);
+      case 'cbt_ai':      return apiCbtAi_(body);
+      case 'cbt_tts':     return apiCbtTts_(body);
+      case 'cbt_am':      return apiCbtAm_(body);
+      case 'cbt_nghe':    return apiCbtNghe_(body);
       case 'kk_moi':     return apiKkMoi_(body);
       case 'kk_nap_tu':  return apiKkNapTu_(body);
       case 'kk_xong':    return apiKkXong_(body);
@@ -7984,4 +7994,360 @@ function kkCapNhatGoiDs() {
   try { log_('', 'Hệ thống', 'Cập nhật gói danh sách bì kiểm kê', KK_APP, h.dot + ' · ' + kq.join('; '), ''); } catch (e) {}
   ui.alert('Kiểm kê', 'Đã cập nhật danh sách bì (thêm mã nhóm, ID TSBĐ core):\n' + kq.join('\n') +
     '\n\nCán bộ đóng và mở lại màn hình Kiểm kê để thấy thông tin mới.', ui.ButtonSet.OK);
+}
+
+/* ============================================================================
+   PHẦN 29 · BẢN TIN CHI BỘ (I025) – v2.21.0
+   Đảng viên tải văn bản → AI dựng slide + lời đọc theo 2 mẫu → sửa, xác nhận
+   → Vbee tạo giọng đọc từng slide → trình duyệt ghép video MP4 có nhãn AI.
+   Lưu: thư mục KhongGianSoNoiBo_BanTinChiBo/<mã chi bộ>/<mã bản tin>/
+        du_an.json (slide, lời đọc, giọng) + am_<slide>_<n>.mp3 (âm thanh Vbee theo đoạn).
+   Khóa Vbee: Thuộc tính tập lệnh VBEE_APP_ID, VBEE_TOKEN (không đưa vào sheet, GitHub, chat).
+   ============================================================================ */
+const CBT_APP = 'I025', CBT_FILE_NAME = 'KhongGianSoNoiBo_BanTinChiBo';
+const CBT_SH = { CH: 'BT_CauHinh', CB: 'BT_ChiBo', TV: 'BT_ThanhVien', GI: 'BT_Giong', DA: 'BT_DuAn', NK: 'BT_NhatKy', HD: 'HuongDan' };
+const CBT_DA_HEAD = ['Mã bản tin', 'Chi bộ', 'Tiêu đề', 'Loại', 'Mẫu', 'Trạng thái', 'Số slide', 'Phiên bản', 'Người tạo', 'Lúc tạo', 'Người sửa', 'Lúc sửa', 'File dự án (ID)', 'Thư mục (ID)', 'Ký tự Vbee đã dùng', 'Thời lượng (giây)'];
+const CBT_DC = { MA: 0, CB: 1, TD: 2, LOAI: 3, MAU: 4, TT: 5, SL: 6, VER: 7, TAO: 8, LTAO: 9, SUA: 10, LSUA: 11, FILE: 12, DIR: 13, KYTU: 14, GIAY: 15 };
+const CBT_LOAI = { chuyende: 'Sinh hoạt chuyên đề (giữ nguyên văn)', bantin: 'Bản tin sinh hoạt chi bộ', baocao: 'Báo cáo (tổng kết, sơ kết, CX…)' };
+const CBT_TT = { nhap: 'Nháp', xacnhan: 'Đã xác nhận', amthanh: 'Đã có giọng đọc', video: 'Đã tạo video', xoa: 'Đã xóa' };
+const CBT_CAUHINH_BAN_DAU = [
+  ['DANG_BO', 'Đảng bộ VietinBank Chi nhánh Tây Tiền Giang', 'Dòng tên Đảng bộ trên slide'],
+  ['AI_BAT', 'TRUE', 'TRUE/FALSE: dùng AI dựng slide và lời đọc'],
+  ['MODEL_BT', '', 'Mô hình AI (để trống = MODEL_BAO_CAO / mặc định)'],
+  ['NHAN_AI', 'Giọng đọc được tạo bằng AI', 'Nhãn luôn hiện ở góc video (Luật Trí tuệ nhân tạo 2025)'],
+  ['GIAY_THEM', '0.8', 'Số giây giữ slide sau khi đọc xong'],
+  ['SO_KY_TU_TOI_DA', '60000', 'Độ dài văn bản tối đa gửi AI mỗi lần'],
+  ['SO_SLIDE_TOI_DA', '30', 'Số slide tối đa một bản tin'],
+  ['VBEE_BITRATE', '128', 'Chất lượng mp3: 64 hoặc 128 kbps'],
+  ['VAI_TRO_QUAN_TRI', 'Quản trị hệ thống', 'Vai trò xem, sửa mọi chi bộ'],
+  ['HEYGEN_BAT', 'FALSE', 'Giai đoạn 2: MC ảo HeyGen (cần HEYGEN_API_KEY trong Thuộc tính tập lệnh)']
+];
+const CBT_GIONG_BAN_DAU = [
+  ['Huỳnh VOV (nam)', '', 'Nam', '1', 'TRUE', 'TRUE', 'Điền mã giọng lấy ở Vbee (menu Bản tin Chi bộ: Tìm mã giọng Vbee)'],
+  ['Thu Huyền Tin Tức (nữ)', '', 'Nữ', '1', 'FALSE', 'TRUE', 'Điền mã giọng lấy ở Vbee'],
+  ['Ngọc Huyền – Hà Nội (nữ)', 'hn_female_ngochuyen_full_48k-fhg', 'Nữ', '1', 'FALSE', 'TRUE', 'Giọng mẫu trong tài liệu API Vbee, dùng dự phòng']
+];
+
+/* ---------------- cấu hình, quyền ---------------- */
+function cbtFile_() {
+  const id = PropertiesService.getScriptProperties().getProperty('CBT_SHEET_ID');
+  if (!id) throw new Error('Chưa cài đặt Bản tin Chi bộ (menu Không Gian Số → Cài đặt / cập nhật Bản tin Chi bộ).');
+  return SpreadsheetApp.openById(id);
+}
+function cbtCfg_() {
+  const c = CacheService.getScriptCache(), k = c.get('cbt_cfg'); if (k) return JSON.parse(k);
+  const f = cbtFile_(), kv = {};
+  f.getSheetByName(CBT_SH.CH).getDataRange().getDisplayValues().slice(1).forEach(r => { if (r[0]) kv[String(r[0]).trim()] = String(r[1]).trim(); });
+  const cb = f.getSheetByName(CBT_SH.CB).getDataRange().getDisplayValues().slice(1).filter(r => r[0] && !/^false$/i.test(r[3]))
+    .map(r => ({ ma: String(r[0]).trim(), ten: String(r[1]).trim() || String(r[0]).trim(), dangBo: String(r[2]).trim() }));
+  const tv = f.getSheetByName(CBT_SH.TV).getDataRange().getDisplayValues().slice(1).filter(r => /^9\d{4}$/.test(String(r[0]).trim()))
+    .map(r => ({ id: String(r[0]).trim(), cb: String(r[2]).trim(), vt: /soạn|soan/i.test(r[3]) ? 'soan' : 'xem' }));
+  const gi = f.getSheetByName(CBT_SH.GI).getDataRange().getDisplayValues().slice(1).filter(r => r[0] && !/^false$/i.test(r[5]))
+    .map(r => ({ ten: String(r[0]).trim(), ma: String(r[1]).trim(), gt: String(r[2]).trim(), toc: Math.min(1.9, Math.max(0.25, +String(r[3]).replace(',', '.') || 1)), macDinh: /^true$/i.test(r[4]) }));
+  const cfg = { dangBo: kv.DANG_BO || '', aiBat: !/^false$/i.test(kv.AI_BAT || 'TRUE'), model: kv.MODEL_BT || '', nhanAi: kv.NHAN_AI || 'Giọng đọc được tạo bằng AI',
+    giayThem: Math.max(0, +String(kv.GIAY_THEM || '0.8').replace(',', '.') || 0.8), maxKyTu: +kv.SO_KY_TU_TOI_DA || 60000, maxSlide: +kv.SO_SLIDE_TOI_DA || 30,
+    bitrate: +kv.VBEE_BITRATE === 64 ? 64 : 128, vtQT: String(kv.VAI_TRO_QUAN_TRI || 'Quản trị hệ thống').split(',').map(s => s.trim()).filter(Boolean),
+    heygen: /^true$/i.test(kv.HEYGEN_BAT || ''), chiBo: cb, thanhVien: tv, giong: gi };
+  try { c.put('cbt_cfg', JSON.stringify(cfg), 300); } catch (e) {}
+  return cfg;
+}
+function cbtGuard_(b) {
+  const v = checkToken_(b.token); if (v.error) return v;
+  if (!userApps_(v.user).includes(CBT_APP)) return { error: 'forbidden', message: 'Tài khoản chưa được cấp ứng dụng Bản tin Chi bộ.' };
+  let cfg; try { cfg = cbtCfg_(); } catch (e) { return { error: 'not_configured', message: e.message }; }
+  const u = v.user, qt = cfg.vtQT.includes(u.vt);
+  const cuaToi = cfg.thanhVien.filter(t => t.id === String(u.id));
+  const quyen = {}; cfg.chiBo.forEach(c => { const t = cuaToi.find(x => x.cb === c.ma); if (qt || t) quyen[c.ma] = qt || t.vt === 'soan' ? 'soan' : 'xem'; });
+  return { user: u, cfg, qt, quyen };
+}
+const cbtNow_ = () => Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm');
+function cbtLog_(g, ma, hanh, ghi) { try { cbtFile_().getSheetByName(CBT_SH.NK).appendRow([cbtNow_(), ma || '', g.user.hoTen + ' (' + g.user.id + ')', hanh, String(ghi || '').slice(0, 500)]); } catch (e) {} }
+function cbtRows_() {
+  const sh = cbtFile_().getSheetByName(CBT_SH.DA), n = sh.getLastRow() - 1;
+  return { sh, rows: n > 0 ? sh.getRange(2, 1, n, CBT_DA_HEAD.length).getDisplayValues() : [] };
+}
+function cbtTim_(ma) { const t = cbtRows_(), i = t.rows.findIndex(r => r[CBT_DC.MA] === ma); return i < 0 ? null : { sh: t.sh, row: i + 2, r: t.rows[i] }; }
+function cbtRoot_() {
+  const props = PropertiesService.getScriptProperties();
+  try { return DriveApp.getFolderById(props.getProperty('CBT_FOLDER_ID')); } catch (e) { throw new Error('Không mở được thư mục Bản tin Chi bộ.'); }
+}
+function cbtSub_(par, name) { const it = par.getFoldersByName(name); return it.hasNext() ? it.next() : par.createFolder(name); }
+
+/* ---------------- API ---------------- */
+/** Thông tin màn hình: chi bộ của tôi, giọng đọc, danh sách bản tin */
+function apiCbtInfo_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const props = PropertiesService.getScriptProperties();
+  const cbs = Object.keys(g.quyen);
+  const ds = cbtRows_().rows.filter(r => cbs.includes(r[CBT_DC.CB]) && r[CBT_DC.TT] !== CBT_TT.xoa).reverse().slice(0, 150)
+    .map(r => ({ ma: r[CBT_DC.MA], cb: r[CBT_DC.CB], td: r[CBT_DC.TD], loai: r[CBT_DC.LOAI], mau: r[CBT_DC.MAU], tt: r[CBT_DC.TT], sl: +r[CBT_DC.SL] || 0, tao: r[CBT_DC.TAO], lsua: r[CBT_DC.LSUA], giay: +r[CBT_DC.GIAY] || 0 }));
+  return { ok: true, me: g.user.hoTen, cfg: { dangBo: g.cfg.dangBo, aiBat: g.cfg.aiBat && !!props.getProperty('ANTHROPIC_API_KEY'), nhanAi: g.cfg.nhanAi, giayThem: g.cfg.giayThem,
+      maxKyTu: g.cfg.maxKyTu, maxSlide: g.cfg.maxSlide, heygen: g.cfg.heygen && !!props.getProperty('HEYGEN_API_KEY'),
+      vbee: !!(props.getProperty('VBEE_APP_ID') && props.getProperty('VBEE_TOKEN')) },
+    chiBo: g.cfg.chiBo.filter(c => g.quyen[c.ma]).map(c => Object.assign({}, c, { quyen: g.quyen[c.ma] })),
+    giong: g.cfg.giong.map(x => ({ ten: x.ten, ma: x.ma, gt: x.gt, toc: x.toc, macDinh: x.macDinh })), ds, qt: g.qt };
+}
+/** Mở một bản tin */
+function apiCbtMo_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const t = cbtTim_(String(b.ma || '')); if (!t || t.r[CBT_DC.TT] === CBT_TT.xoa) return { error: 'not_found', message: 'Không tìm thấy bản tin.' };
+  if (!g.quyen[t.r[CBT_DC.CB]]) return { error: 'forbidden', message: 'Bản tin thuộc chi bộ khác.' };
+  const da = JSON.parse(DriveApp.getFileById(t.r[CBT_DC.FILE]).getBlob().getDataAsString('UTF-8'));
+  return { ok: true, da, ver: +t.r[CBT_DC.VER] || 1, quyen: g.quyen[t.r[CBT_DC.CB]] };
+}
+/** Lưu (tạo mới khi chưa có mã). Kiểm tra phiên bản để không ghi đè bản người khác vừa lưu. */
+function apiCbtLuu_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const da = b.da; if (!da || typeof da !== 'object' || !Array.isArray(da.slides)) return { error: 'invalid', message: 'Dữ liệu bản tin không hợp lệ.' };
+  if (g.quyen[da.cb] !== 'soan') return { error: 'forbidden', message: 'Tài khoản chỉ được xem bản tin của chi bộ này.' };
+  if (da.slides.length > g.cfg.maxSlide + 2) return { error: 'invalid', message: 'Quá ' + g.cfg.maxSlide + ' slide.' };
+  da.slides.forEach(s => { delete s.am64; });            // không lưu âm thanh dạng chữ trong file dự án
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const now = cbtNow_(), ai = g.user.hoTen + ' (' + g.user.id + ')';
+    if (!da.ma) {
+      da.ma = 'BT-' + Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmmss');
+      const dir = cbtSub_(cbtSub_(cbtRoot_(), da.cb), da.ma);
+      da.tao = now; da.nguoiTao = ai; da.tt = da.tt || 'nhap';
+      const f = dir.createFile(Utilities.newBlob(JSON.stringify(da), 'application/json', 'du_an.json'));
+      const row = []; row[CBT_DC.MA] = da.ma; row[CBT_DC.CB] = da.cb; row[CBT_DC.TD] = String(da.tieuDe || '').slice(0, 300); row[CBT_DC.LOAI] = da.loai; row[CBT_DC.MAU] = da.mau;
+      row[CBT_DC.TT] = CBT_TT[da.tt] || CBT_TT.nhap; row[CBT_DC.SL] = da.slides.length; row[CBT_DC.VER] = 1; row[CBT_DC.TAO] = ai; row[CBT_DC.LTAO] = now; row[CBT_DC.SUA] = ai; row[CBT_DC.LSUA] = now;
+      row[CBT_DC.FILE] = f.getId(); row[CBT_DC.DIR] = dir.getId(); row[CBT_DC.KYTU] = 0; row[CBT_DC.GIAY] = 0;
+      cbtFile_().getSheetByName(CBT_SH.DA).appendRow(row);
+      cbtLog_(g, da.ma, 'Tạo bản tin', da.tieuDe);
+      return { ok: true, ma: da.ma, ver: 1 };
+    }
+    const t = cbtTim_(da.ma); if (!t) return { error: 'not_found', message: 'Không tìm thấy bản tin.' };
+    if (t.r[CBT_DC.CB] !== da.cb) return { error: 'invalid', message: 'Không đổi được chi bộ của bản tin đã tạo.' };
+    const ver = +t.r[CBT_DC.VER] || 1;
+    if (+b.ver !== ver) return { error: 'conflict', message: 'Bản tin vừa được ' + t.r[CBT_DC.SUA] + ' lưu lúc ' + t.r[CBT_DC.LSUA] + '. Tải lại để xem bản mới.' };
+    DriveApp.getFileById(t.r[CBT_DC.FILE]).setContent(JSON.stringify(da));
+    const sum = da.slides.reduce((s, x) => s + (+(x.am && x.am.giay) || 0), 0);
+    t.sh.getRange(t.row, CBT_DC.TD + 1, 1, 5).setValues([[String(da.tieuDe || '').slice(0, 300), da.loai, da.mau, CBT_TT[da.tt] || CBT_TT.nhap, da.slides.length]]);
+    t.sh.getRange(t.row, CBT_DC.VER + 1).setValue(ver + 1);
+    t.sh.getRange(t.row, CBT_DC.SUA + 1, 1, 2).setValues([[ai, now]]);
+    if (sum) t.sh.getRange(t.row, CBT_DC.GIAY + 1).setValue(Math.round(sum));
+    if (b.hanh) cbtLog_(g, da.ma, String(b.hanh).slice(0, 60), '');
+    return { ok: true, ma: da.ma, ver: ver + 1 };
+  } finally { lock.releaseLock(); }
+}
+function apiCbtXoa_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const t = cbtTim_(String(b.ma || '')); if (!t) return { error: 'not_found' };
+  if (g.quyen[t.r[CBT_DC.CB]] !== 'soan') return { error: 'forbidden', message: 'Không có quyền xóa.' };
+  try { DriveApp.getFolderById(t.r[CBT_DC.DIR]).setTrashed(true); } catch (e) {}
+  t.sh.getRange(t.row, CBT_DC.TT + 1).setValue(CBT_TT.xoa);
+  cbtLog_(g, t.r[CBT_DC.MA], 'Xóa bản tin', t.r[CBT_DC.TD]);
+  return { ok: true };
+}
+
+/* ---------------- AI dựng slide, lời đọc ---------------- */
+const CBT_AI_SYS = 'Bạn là chuyên viên Văn phòng Đảng ủy của một chi nhánh ngân hàng thương mại nhà nước, soạn bản tin sinh hoạt chi bộ dạng slide kèm lời đọc. ' +
+  'Văn phong hành chính – Đảng, trang trọng, chuẩn mực, xưng hô "các đồng chí"; tuyệt đối giữ đúng số liệu, tên văn bản, chức danh, ngày tháng như tài liệu (ngày dạng dd/mm/yyyy, số tiền dạng 1.000.000 đồng); không thêm thông tin không có trong tài liệu. ' +
+  'Lời đọc viết để đọc thành tiếng: câu hoàn chỉnh, không gạch đầu dòng, không ký hiệu, viết rõ chữ số và đơn vị, không dùng chữ viết tắt khó đọc (VD "NHCT" viết "Ngân hàng Công thương"). ' +
+  'Chữ trên slide ngắn gọn: tiêu đề ≤ 80 ký tự, mỗi ý ≤ 110 ký tự, 2–5 ý mỗi slide.';
+function cbtAiKey_(g) {
+  const props = PropertiesService.getScriptProperties(), key = props.getProperty('ANTHROPIC_API_KEY');
+  if (!g.cfg.aiBat || !key) return { error: 'ai_off', message: 'AI đang tắt (AI_BAT ở BT_CauHinh) hoặc chưa có ANTHROPIC_API_KEY. Có thể dựng slide tự động theo đề mục.' };
+  const lim = aiLimit_(props); if (lim) return Object.assign(lim, { message: lim.error === 'daily_limit' ? 'Đã hết lượt AI trong ngày.' : 'AI đang bận, thử lại sau 1 phút.' });
+  return { key, model: g.cfg.model || props.getProperty('MODEL_BAO_CAO') || DEFAULT_MODEL_BC };
+}
+/**
+ * b.buoc:
+ *  'tieude'  – sinh hoạt chuyên đề: cho từng đoạn nguyên văn (b.doan[{td, nd}]) đặt tiêu đề + 2–4 ý tóm tắt; lời đọc do máy giữ nguyên văn.
+ *  'dan_y'   – bản tin / báo cáo: từ toàn văn (b.text) lập dàn ý slide {tieuDe, y[], nguon: đoạn trích ngắn làm căn cứ}.
+ *  'loi_doc' – bản tin / báo cáo: viết lời đọc cho tối đa 4 slide (b.slides) dựa trên b.text.
+ */
+function apiCbtAi_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  if (g.quyen[b.cb] !== 'soan') return { error: 'forbidden', message: 'Tài khoản chỉ được xem bản tin của chi bộ này.' };
+  const k = cbtAiKey_(g); if (k.error) return k;
+  const ten = String(b.tieuDe || '').slice(0, 300), loai = CBT_LOAI[b.loai] || CBT_LOAI.bantin, cb = (g.cfg.chiBo.find(c => c.ma === b.cb) || {}).ten || '';
+  const call = (tool, user, maxTok) => {
+    const r = aiFetch_(k.key, { model: k.model, max_tokens: maxTok, system: CBT_AI_SYS, tools: [tool], tool_choice: { type: 'tool', name: tool.name }, messages: [{ role: 'user', content: user }] });
+    if (r.error) return r;
+    const out = r.tool || (() => { try { const t = r.text, a = t.indexOf('{'), z = t.lastIndexOf('}'); return JSON.parse(t.slice(a, z + 1)); } catch (e) { return null; } })();
+    return out ? { ok: true, out, cat: r.stop === 'max_tokens' } : { error: 'ai_format', message: 'AI trả kết quả không đúng định dạng, thử lại.' };
+  };
+  const Y = { type: 'array', items: { type: 'string' }, description: '2–5 ý ngắn trên slide' };
+  if (b.buoc === 'tieude') {
+    const doan = (Array.isArray(b.doan) ? b.doan : []).slice(0, 12).map((d, i) => '[' + i + '] ' + (d.td ? 'Đề mục: ' + String(d.td).slice(0, 200) + '\n' : '') + String(d.nd || '').slice(0, 4000)).join('\n\n');
+    if (!doan) return { error: 'invalid', message: 'Không có đoạn văn bản.' };
+    const tool = { name: 'slide_chuyen_de', description: 'Tiêu đề và ý chính cho từng đoạn', input_schema: { type: 'object', properties: {
+      slides: { type: 'array', items: { type: 'object', properties: { i: { type: 'integer', description: 'Số thứ tự đoạn trong ngoặc vuông' }, tieuDe: { type: 'string' }, y: Y }, required: ['i', 'tieuDe', 'y'] } } }, required: ['slides'] } };
+    const r = call(tool, 'Tài liệu: "' + ten + '" (' + loai + ', ' + cb + '). Với MỖI đoạn dưới đây, đặt tiêu đề slide và 2–4 ý tóm tắt bám sát câu chữ của đoạn (không đổi nghĩa, không thêm số liệu). Không viết lời đọc.\n\n' + doan, 3000);
+    if (r.error) return r;
+    return { ok: true, slides: (r.out.slides || []).map(s => ({ i: +s.i, tieuDe: String(s.tieuDe || '').slice(0, 160), y: (s.y || []).slice(0, 6).map(x => String(x).slice(0, 220)) })) };
+  }
+  const text = String(b.text || '').slice(0, g.cfg.maxKyTu);
+  if (text.length < 80) return { error: 'invalid', message: 'Văn bản quá ngắn.' };
+  if (b.buoc === 'dan_y') {
+    const n = Math.min(g.cfg.maxSlide, Math.max(4, +b.soSlide || 0)) || 0;
+    const tool = { name: 'dan_y_slide', description: 'Dàn ý bản tin dạng slide', input_schema: { type: 'object', properties: {
+      tieuDe: { type: 'string', description: 'Tiêu đề bản tin' }, phuDe: { type: 'string', description: 'Dòng phụ: kỳ, tháng/năm, chi bộ' },
+      slides: { type: 'array', items: { type: 'object', properties: { tieuDe: { type: 'string' }, y: Y, nguon: { type: 'string', description: 'Trích nguyên văn ngắn (≤ 300 ký tự) phần tài liệu làm căn cứ' } }, required: ['tieuDe', 'y'] } } }, required: ['slides'] } };
+    const huong = b.loai === 'baocao' ? 'Đây là báo cáo; dàn ý theo bố cục báo cáo: kết quả đạt được (số liệu chính), hạn chế – nguyên nhân, bài học kinh nghiệm, phương hướng nhiệm vụ, kiến nghị (bỏ phần tài liệu không có).'
+      : 'Đây là văn bản triển khai sinh hoạt chi bộ; dàn ý theo trình tự sinh hoạt: tình hình, kết quả thực hiện nhiệm vụ kỳ trước, nội dung quán triệt, nhiệm vụ trọng tâm kỳ tới, phân công.';
+    const r = call(tool, 'Lập dàn ý bản tin slide' + (n ? ' khoảng ' + n + ' slide nội dung' : ' 6–14 slide nội dung') + ' (không tính slide mở đầu và kết thúc) cho tài liệu "' + ten + '" của ' + cb + '. ' + huong + '\n\nTÀI LIỆU:\n' + text, 6000);
+    if (r.error) return r;
+    return { ok: true, tieuDe: String(r.out.tieuDe || ten).slice(0, 200), phuDe: String(r.out.phuDe || '').slice(0, 200),
+      slides: (r.out.slides || []).slice(0, g.cfg.maxSlide).map(s => ({ tieuDe: String(s.tieuDe || '').slice(0, 160), y: (s.y || []).slice(0, 6).map(x => String(x).slice(0, 220)), nguon: String(s.nguon || '').slice(0, 400) })) };
+  }
+  if (b.buoc === 'loi_doc') {
+    const sl = (Array.isArray(b.slides) ? b.slides : []).slice(0, 4);
+    if (!sl.length) return { error: 'invalid', message: 'Chưa có slide.' };
+    const tool = { name: 'loi_doc', description: 'Lời đọc cho từng slide', input_schema: { type: 'object', properties: {
+      loiDoc: { type: 'array', items: { type: 'object', properties: { i: { type: 'integer' }, loiDoc: { type: 'string', description: '90–200 từ, đọc thành tiếng' } }, required: ['i', 'loiDoc'] } } }, required: ['loiDoc'] } };
+    const ds = sl.map((s, i) => '[' + i + '] ' + String(s.tieuDe || '') + '\n- ' + (s.y || []).join('\n- ') + (s.nguon ? '\nCăn cứ: ' + String(s.nguon).slice(0, 400) : '')).join('\n\n');
+    const r = call(tool, 'Viết lời đọc cho các slide sau của bản tin "' + ten + '" (' + cb + '), nối tiếp mạch bản tin' + (b.dau ? ' (đây là các slide đầu tiên sau lời chào)' : '') + (b.cuoi ? ' (có slide cuối cùng trước lời kết)' : '') + '. Mỗi slide 90–200 từ, chỉ dùng thông tin trong tài liệu.\n\nSLIDE:\n' + ds + '\n\nTÀI LIỆU:\n' + text, 5000);
+    if (r.error) return r;
+    return { ok: true, loiDoc: (r.out.loiDoc || []).map(x => ({ i: +x.i, loiDoc: String(x.loiDoc || '').slice(0, 3000) })) };
+  }
+  return { error: 'invalid', message: 'Bước không hợp lệ.' };
+}
+
+/* ---------------- Vbee ---------------- */
+function cbtVbeeKey_() {
+  const p = PropertiesService.getScriptProperties(), appId = (p.getProperty('VBEE_APP_ID') || '').trim(), token = (p.getProperty('VBEE_TOKEN') || '').trim();
+  if (!appId || !token) return { error: 'vbee_off', message: 'Chưa khai báo VBEE_APP_ID, VBEE_TOKEN trong Thuộc tính tập lệnh.' };
+  return { appId, token };
+}
+/** Cắt văn bản thành đoạn ≤ max ký tự (Realtime API Vbee nhận tối đa 300 ký tự), ưu tiên cuối câu */
+function cbtCatDoan_(text, max) {
+  max = max || 290; const out = []; let s = String(text || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  while (s.length > max) {
+    const w = s.slice(0, max + 1);
+    let cut = Math.max(w.lastIndexOf('. '), w.lastIndexOf('? '), w.lastIndexOf('! '), w.lastIndexOf('.\n'), w.lastIndexOf('\n'), w.lastIndexOf('; '), w.lastIndexOf(': '));
+    if (cut < max * 0.35) cut = w.lastIndexOf(', ');
+    if (cut < max * 0.35) cut = w.lastIndexOf(' ');
+    if (cut <= 0) cut = max - 1;
+    out.push(s.slice(0, cut + 1).trim()); s = s.slice(cut + 1).trim();
+  }
+  if (s) out.push(s);
+  return out.filter(x => /[\p{L}\p{N}]/u.test(x));
+}
+/** Gọi Vbee chế độ sync cho 1 đoạn ≤ 300 ký tự; thử lại khi quá tải */
+function cbtVbee1_(k, text, voice, speed, bitrate) {
+  const body = { text, voiceCode: voice, outputFormat: 'mp3', bitrate: bitrate || 128, speed: speed || 1, mode: 'sync' };
+  for (let a = 0; a < 4; a++) {
+    let r; try { r = UrlFetchApp.fetch('https://api.vbee.vn/v1/tts', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + k.token, 'App-Id': k.appId }, payload: JSON.stringify(body) }); }
+    catch (e) { if (a < 3) { Utilities.sleep(1000); continue; } return { error: 'vbee_net', message: 'Không kết nối được Vbee: ' + e.message }; }
+    const code = r.getResponseCode(), h = r.getHeaders(), ct = String(h['Content-Type'] || h['content-type'] || '');
+    if (code === 200 && !/json|text/i.test(ct)) return { bytes: r.getContent() };
+    let msg = r.getContentText().slice(0, 400), ma = '';
+    try { const j = JSON.parse(r.getContentText()); ma = (j.error && j.error.code) || j.error_code || ''; msg = (j.error && j.error.message) || j.error_message || msg; } catch (e) {}
+    if ((code === 429 || ma === 'TTS_CCR_MAX_LIMIT_REACHED' || code >= 500) && a < 3) { Utilities.sleep(1200 * (a + 1)); continue; }
+    if (code === 401) return { error: 'vbee_key', message: 'Vbee từ chối khóa (401): kiểm tra VBEE_APP_ID, VBEE_TOKEN, hạn dùng của ứng dụng trên studio.vbee.vn/apps.' };
+    if (/credit/i.test(msg)) return { error: 'vbee_credit', message: 'Tài khoản Vbee API đã hết ký tự/credit: ' + msg };
+    if (/voice/i.test(msg)) return { error: 'vbee_voice', message: 'Mã giọng "' + voice + '" không dùng được qua API: ' + msg };
+    return { error: 'vbee_err', message: 'Vbee báo lỗi ' + code + (ma ? ' ' + ma : '') + ': ' + msg };
+  }
+  return { error: 'vbee_busy', message: 'Vbee đang quá tải, thử lại sau.' };
+}
+/** Tạo giọng đọc cho 1 slide: lưu từng đoạn mp3 vào thư mục bản tin, trả về base64 để trình duyệt ghép video */
+function apiCbtTts_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const t = cbtTim_(String(b.ma || '')); if (!t) return { error: 'not_found', message: 'Lưu bản tin trước khi tạo giọng đọc.' };
+  if (g.quyen[t.r[CBT_DC.CB]] !== 'soan') return { error: 'forbidden', message: 'Không có quyền tạo giọng đọc.' };
+  const k = cbtVbeeKey_(); if (k.error) return k;
+  const voice = String(b.giong || '').trim(); if (!/^[\w.-]{3,80}$/.test(voice)) return { error: 'invalid', message: 'Chưa chọn giọng đọc hoặc giọng chưa có mã Vbee (BT_Giong).' };
+  const sid = String(b.sid || '').replace(/[^\w-]/g, '').slice(0, 40); if (!sid) return { error: 'invalid', message: 'Thiếu mã slide.' };
+  const doan = cbtCatDoan_(b.text, 290); if (!doan.length) return { ok: true, sid, files: [], b64: [], kyTu: 0 };
+  const speed = Math.min(1.9, Math.max(0.25, +b.toc || 1)), dir = DriveApp.getFolderById(t.r[CBT_DC.DIR]);
+  // xóa âm thanh cũ của slide
+  const it = dir.searchFiles("title contains 'am_" + sid + "_' and trashed = false"); while (it.hasNext()) { try { it.next().setTrashed(true); } catch (e) {} }
+  const files = [], b64 = []; let kyTu = 0;
+  for (let i = 0; i < doan.length; i++) {
+    const r = cbtVbee1_(k, doan[i], voice, speed, g.cfg.bitrate); if (r.error) return Object.assign(r, { doan: i + 1, tongDoan: doan.length });
+    const f = dir.createFile(Utilities.newBlob(r.bytes, 'audio/mpeg', 'am_' + sid + '_' + String(i + 1).padStart(2, '0') + '.mp3'));
+    files.push(f.getId()); b64.push(Utilities.base64Encode(r.bytes)); kyTu += doan[i].length;
+  }
+  try { const c = t.sh.getRange(t.row, CBT_DC.KYTU + 1); c.setValue((+c.getValue() || 0) + kyTu); } catch (e) {}
+  return { ok: true, sid, files, b64, kyTu, doan: doan.length };
+}
+/** Tải lại âm thanh đã tạo (khi mở bản tin trên máy khác) */
+function apiCbtAm_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const t = cbtTim_(String(b.ma || '')); if (!t || !g.quyen[t.r[CBT_DC.CB]]) return { error: 'not_found' };
+  const ids = (Array.isArray(b.files) ? b.files : []).slice(0, 60), dirId = t.r[CBT_DC.DIR], out = [];
+  for (const id of ids) { let f; try { f = DriveApp.getFileById(String(id)); } catch (e) { return { error: 'not_found', message: 'Không còn file âm thanh, tạo lại giọng đọc cho slide này.' }; }
+    const p = f.getParents(); if (!p.hasNext() || p.next().getId() !== dirId) return { error: 'forbidden' };
+    out.push(Utilities.base64Encode(f.getBlob().getBytes())); }
+  return { ok: true, b64: out };
+}
+/** Nghe thử giọng (câu mẫu cố định, lưu sẵn để không tốn ký tự nhiều lần) */
+function apiCbtNghe_(b) {
+  const g = cbtGuard_(b); if (g.error) return g;
+  const k = cbtVbeeKey_(); if (k.error) return k;
+  const voice = String(b.giong || '').trim(), speed = Math.min(1.9, Math.max(0.25, +b.toc || 1));
+  if (!/^[\w.-]{3,80}$/.test(voice)) return { error: 'invalid', message: 'Giọng này chưa có mã Vbee (BT_Giong).' };
+  const root = cbtRoot_(), name = 'nghe_' + voice + '_' + speed + '.mp3', it = root.getFilesByName(name);
+  if (it.hasNext()) return { ok: true, b64: Utilities.base64Encode(it.next().getBlob().getBytes()) };
+  const r = cbtVbee1_(k, 'Kính chào các đồng chí. Đây là giọng đọc thử của chương trình Bản tin Chi bộ, ' + (g.cfg.dangBo || 'Đảng bộ chi nhánh') + '.', voice, speed, 64);
+  if (r.error) return r;
+  root.createFile(Utilities.newBlob(r.bytes, 'audio/mpeg', name));
+  return { ok: true, b64: Utilities.base64Encode(r.bytes) };
+}
+
+/* ---------------- Cài đặt (menu) ---------------- */
+function caiDatBanTinChiBo() {
+  const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), out = [];
+  const style = (s, w) => { s.setFrozenRows(1); s.getRange(1, 1, 1, s.getLastColumn()).setFontWeight('bold').setFontColor('#FFFFFF').setBackground('#005993').setWrap(true); (w || []).forEach((x, i) => s.setColumnWidth(i + 1, x)); };
+  let root = null; try { root = props.getProperty('CBT_FOLDER_ID') ? DriveApp.getFolderById(props.getProperty('CBT_FOLDER_ID')) : null; } catch (e) { root = null; }
+  if (!root) { let par = null; try { const p = DriveApp.getFileById(ss_().getId()).getParents(); if (p.hasNext()) par = p.next(); } catch (e) {}
+    root = (par || DriveApp.getRootFolder()).createFolder(CBT_FILE_NAME); props.setProperty('CBT_FOLDER_ID', root.getId()); out.push('tạo thư mục ' + CBT_FILE_NAME); }
+  let f = null; try { f = props.getProperty('CBT_SHEET_ID') ? SpreadsheetApp.openById(props.getProperty('CBT_SHEET_ID')) : null; } catch (e) { f = null; }
+  if (!f) {
+    f = SpreadsheetApp.create(CBT_FILE_NAME); f.setSpreadsheetTimeZone(TZ); props.setProperty('CBT_SHEET_ID', f.getId());
+    try { DriveApp.getFileById(f.getId()).moveTo(root); } catch (e) {} out.push('tạo file ' + CBT_FILE_NAME);
+    const ch = f.getSheets()[0].setName(CBT_SH.CH); ch.getRange(1, 1, 1, 3).setValues([['Tham số', 'Giá trị', 'Ý nghĩa']]); ch.getRange('B:B').setNumberFormat('@');
+    ch.getRange(2, 1, CBT_CAUHINH_BAN_DAU.length, 3).setValues(CBT_CAUHINH_BAN_DAU); style(ch, [180, 320, 560]);
+    const cb = f.insertSheet(CBT_SH.CB); cb.getRange(1, 1, 1, 4).setValues([['Mã chi bộ', 'Tên chi bộ', 'Đảng bộ (để trống = DANG_BO)', 'Bật']]);
+    cb.getRange(2, 1, 3, 4).setValues([['CB1', 'Chi bộ 1', '', 'TRUE'], ['CB2', 'Chi bộ 2', '', 'TRUE'], ['CB3', 'Chi bộ 3', '', 'TRUE']]); style(cb, [110, 260, 320, 70]);
+    const tv = f.insertSheet(CBT_SH.TV); tv.getRange(1, 1, 1, 4).setValues([['ID cán bộ', 'Họ tên (để đối chiếu)', 'Mã chi bộ', 'Vai trò (Soạn / Xem)']]); tv.getRange('A:A').setNumberFormat('@');
+    style(tv, [100, 240, 110, 160]);
+    const gi = f.insertSheet(CBT_SH.GI); gi.getRange(1, 1, 1, 7).setValues([['Tên hiển thị', 'Mã giọng Vbee (voiceCode)', 'Giới tính', 'Tốc độ mặc định (0,25–1,9)', 'Mặc định', 'Bật', 'Ghi chú']]);
+    gi.getRange(2, 1, CBT_GIONG_BAN_DAU.length, 7).setValues(CBT_GIONG_BAN_DAU); gi.getRange('B:B').setNumberFormat('@'); style(gi, [220, 300, 80, 150, 80, 60, 380]);
+    const da = f.insertSheet(CBT_SH.DA); da.getRange(1, 1, 1, CBT_DA_HEAD.length).setValues([CBT_DA_HEAD]); style(da, [140, 80, 300, 200, 90, 120, 70, 70, 190, 120, 190, 120, 160, 160, 110, 100]);
+    const nk = f.insertSheet(CBT_SH.NK); nk.getRange(1, 1, 1, 5).setValues([['Lúc', 'Mã bản tin', 'Người thực hiện', 'Hành động', 'Ghi chú']]); style(nk, [130, 140, 220, 200, 380]);
+    const hd = f.insertSheet(CBT_SH.HD); hd.setColumnWidth(1, 980);
+    const L = ['HƯỚNG DẪN – BẢN TIN CHI BỘ (I025) – Không Gian Số Nội Bộ', '',
+      '1. BT_ChiBo: sửa tên 3 chi bộ (giữ mã CB1, CB2, CB3 hoặc đặt mã mới).',
+      '2. BT_ThanhVien: mỗi dòng 1 đảng viên dùng ứng dụng: ID 5 số, mã chi bộ, vai trò Soạn (tạo, sửa, tạo giọng đọc, video) hoặc Xem. Quản trị hệ thống xem và sửa mọi chi bộ.',
+      '3. Cấp quyền: tick cột I025 ở sheet CanBo cho những người ở BT_ThanhVien.',
+      '4. BT_Giong: điền mã giọng Vbee (voiceCode). Menu "Bản tin Chi bộ: Tìm mã giọng Vbee" liệt kê mã theo tên giọng (nếu tài khoản API được phép).',
+      '5. Khóa Vbee: Cài đặt dự án → Thuộc tính tập lệnh → VBEE_APP_ID, VBEE_TOKEN (tạo ở studio.vbee.vn/apps → Tích hợp API → Tạo ứng dụng). Không ghi khóa vào sheet này.',
+      '6. Mỗi bản tin lưu ở thư mục <mã chi bộ>/<mã bản tin>: du_an.json và các file am_<slide>_<n>.mp3. Video MP4 tải về máy người tạo.',
+      '7. Video luôn có nhãn NHAN_AI ở góc (Luật Trí tuệ nhân tạo 2025, Nghị định 142/2026/NĐ-CP).'];
+    hd.getRange(1, 1, L.length, 1).setValues(L.map(x => [x])).setWrap(true); hd.getRange(1, 1).setFontWeight('bold').setFontSize(13).setFontColor('#005993');
+  } else {
+    const ch = f.getSheetByName(CBT_SH.CH), keys = ch.getDataRange().getValues().map(r => String(r[0]).trim());
+    CBT_CAUHINH_BAN_DAU.forEach(r => { if (!keys.includes(r[0])) { ch.appendRow(r); out.push('thêm tham số ' + r[0]); } });
+  }
+  const m = dangKyUngDung_(CBT_APP, 'Bản tin Chi bộ', 'Tải văn bản sinh hoạt chi bộ, chuyên đề, báo cáo → slide, lời đọc, giọng đọc Vbee, video MP4', ['Quản trị hệ thống']);
+  CacheService.getScriptCache().remove('cbt_cfg'); lamMoiBoNhoDem(true);
+  const vb = props.getProperty('VBEE_APP_ID') && props.getProperty('VBEE_TOKEN');
+  ui.alert('Bản tin Chi bộ', (out.length ? 'Đã cập nhật: ' + out.join('; ') + '.\n' : 'File đã có, giữ nguyên dữ liệu.\n') + (m ? 'Đã đăng ký I025 – Bản tin Chi bộ.\n' : '') +
+    '\nFile cấu hình: ' + f.getUrl() + '\n\nTiếp theo: sửa tên chi bộ (BT_ChiBo), thêm đảng viên (BT_ThanhVien), tick I025 ở CanBo, điền mã giọng (BT_Giong)' +
+    (vb ? '.' : ', khai báo VBEE_APP_ID + VBEE_TOKEN trong Thuộc tính tập lệnh.') + ' Sau đó Triển khai → Phiên bản mới.', ui.ButtonSet.OK);
+}
+/** Menu: tìm mã giọng Vbee theo tên (đường dẫn danh sách giọng chưa có trong tài liệu chính thức nên có thể bị từ chối) */
+function cbtTimMaGiong() {
+  const ui = SpreadsheetApp.getUi(), k = cbtVbeeKey_();
+  if (k.error) { ui.alert('Tìm mã giọng Vbee', k.message, ui.ButtonSet.OK); return; }
+  const q = ui.prompt('Tìm mã giọng Vbee', 'Gõ tên giọng (VD: Huỳnh, Thu Huyền). Để trống = liệt kê tất cả giọng tiếng Việt.', ui.ButtonSet.OK_CANCEL);
+  if (q.getSelectedButton() !== ui.Button.OK) return;
+  const kd = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  const tu = kd(q.getResponseText()).split(/\s+/).filter(Boolean), kq = [], loi = [];
+  ['VBEE', 'COMMUNITY', 'PERSONAL'].forEach(o => {
+    const r = UrlFetchApp.fetch('https://vbee.vn/api/public/v1/voices?voice_ownership=' + o + '&language_code=vi-VN&limit=100', { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + k.token, 'App-Id': k.appId } });
+    if (r.getResponseCode() !== 200) { loi.push(o + ': HTTP ' + r.getResponseCode()); return; }
+    let j; try { j = JSON.parse(r.getContentText()); } catch (e) { loi.push(o + ': không đọc được'); return; }
+    const ds = Array.isArray(j) ? j : (j.result && (j.result.voices || j.result)) || j.data || j.voices || [];
+    (Array.isArray(ds) ? ds : []).forEach(v => { const ten = v.name || v.displayName || '', code = v.code || v.voiceCode || v.voice_code || '';
+      if (!tu.length || tu.every(t => kd(ten + ' ' + code).includes(t))) kq.push(ten + ' | ' + code + ' | ' + (v.gender || '') + ' | ' + o); });
+  });
+  ui.alert('Tìm mã giọng Vbee', (kq.length ? kq.slice(0, 40).join('\n') : 'Không tìm thấy giọng phù hợp.') + (loi.length ? '\n\n(' + loi.join('; ') + ')' : '') +
+    '\n\nChép mã (cột 2) vào sheet BT_Giong. Không thấy giọng cần tìm: hỏi Vbee mã giọng dùng cho API.', ui.ButtonSet.OK);
 }

@@ -18,6 +18,7 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 | Xe công tác | Điều phối và theo dõi xe (I016) | Lãnh đạo Phòng TCTH giao xe, tài xế hoặc không duyệt; ưu tiên Phó Giám đốc; bản đồ, tiến trình chuyến; hoàn thành thay; báo cáo km (Excel, PDF). Ban Giám đốc chỉ xem |
 | Xe công tác | Chuyến xe của tôi (I017) | Tài xế nhận chuyến, bắt đầu hành trình (ghi vị trí, giữ màn hình sáng), giữ 2 giây để kết thúc |
 | Thanh toán – Kế toán | Tra cứu hóa đơn (I018) | Chọn nhiều hóa đơn PDF/XML, tự đọc MST, ký hiệu, số, tổng tiền; chạm để chép khi tra cứu trên trang Thuế; gắn và cắt gọn ảnh kết quả; xuất zip mỗi hóa đơn 1 thư mục |
+| Công tác Đảng | Bản tin Chi bộ (I025) | Văn bản sinh hoạt chi bộ, chuyên đề, báo cáo → slide 2 mẫu, lời đọc, giọng đọc Vbee, video MP4 có nhãn AI |
 | Mã QR | Tạo QR theo yêu cầu | Biểu mẫu tạo mã: đường link, gọi điện, tin nhắn, email, danh thiếp, văn bản; ô nhập tự nhận dạng |
 
 
@@ -25,6 +26,15 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+
+## v2.21.0 · 29/12/2026 – Bản tin Chi bộ (I025), nhóm Công tác Đảng
+- Màn hình mới **Bản tin Chi bộ** cho 3 chi bộ, dùng tốt trên điện thoại và máy tính, 4 bước:
+  1. Tải văn bản (.docx, .pdf có chữ, .txt hoặc dán nội dung), chọn loại: *Sinh hoạt chuyên đề* (lời đọc giữ nguyên văn, AI chỉ đặt tiêu đề, ý chính), *Bản tin sinh hoạt chi bộ*, *Báo cáo* (tổng kết, sơ kết, CX…); chọn mẫu *VietinBank* (NDTH: nền xanh, logo góc phải, Dải Hoa nở) hoặc *Đỏ – vàng*. Máy bỏ phần quốc hiệu, số, ngày, nơi nhận, chữ ký.
+  2. Slide và lời đọc: xem trước từng slide, sửa tiêu đề, ý, lời đọc, đổi thứ tự, thêm/xóa slide, chọn giọng riêng từng slide; AI viết lại lời đọc 1 slide. Bấm **Xác nhận** → chuyển lời đọc sang Vbee.
+  3. Giọng đọc Vbee: chọn giọng (danh sách ở sheet BT_Giong, mặc định Huỳnh VOV và Thu Huyền Tin Tức), tốc độ, nghe thử. Mỗi slide cắt đoạn ≤ 290 ký tự gửi Vbee (Realtime API, tối đa 300 ký tự/lần), lưu mp3 ở Drive. Máy tự kiểm tra từng file (giải mã được, có tiếng, thời lượng hợp với độ dài lời đọc), file bất thường tạo lại 1 lần. Sửa lời đọc slide nào chỉ tạo lại slide đó.
+  4. Video MP4 ghép ngay trên máy (H.264/AAC qua WebCodecs, dự phòng ghi hình trực tiếp): HD 720p hoặc Full HD, chuyển cảnh mờ dần, phụ đề theo đoạn âm thanh, ảnh MC ở mở đầu/kết thúc (bắt buộc xác nhận người trong ảnh đồng ý), nhãn **“Giọng đọc được tạo bằng AI”** cố định ở chân slide. Tải thêm slide PDF, lời đọc .txt. MC ảo HeyGen: giai đoạn 2.
+- Apps Script PHẦN 29 (cbt_*): file cấu hình `KhongGianSoNoiBo_BanTinChiBo` (BT_CauHinh, BT_ChiBo, BT_ThanhVien, BT_Giong, BT_DuAn, BT_NhatKy), thư mục theo chi bộ/bản tin; quyền Soạn/Xem theo chi bộ; lưu có kiểm tra phiên bản. Menu: *Cài đặt / cập nhật Bản tin Chi bộ (I025)*, *Bản tin Chi bộ: tìm mã giọng Vbee*.
+- Thuộc tính tập lệnh mới: `VBEE_APP_ID`, `VBEE_TOKEN` (không ghi vào sheet, GitHub hay tin nhắn).
 
 ## v2.20.7 · 25/12/2026 – Thiệp video có âm thanh trên iPhone · Thẻ ATM máy thu chỉ còn giao thẻ
 - Thiệp video (I013): mở khóa âm thanh ngay khi bấm tạo (iPhone chỉ cho phát/ghi âm khi AudioContext được mở trong thao tác bấm); bộ dựng WebCodecs thêm cấu hình AAC (AudioSpecificConfig) khi Safari không trả, ghi AAC dạng thô; nếu bộ mã hóa âm thanh không ra dữ liệu thì tự chuyển sang ghi hình trực tiếp; cách ghi hình trực tiếp dùng AudioContext đã mở khóa.
