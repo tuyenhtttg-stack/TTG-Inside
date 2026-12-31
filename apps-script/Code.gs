@@ -1,6 +1,6 @@
 /**
  * KHÔNG GIAN SỐ NỘI BỘ (TTG Inside) – Máy chủ phân quyền
- * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.21.0 · 29/12/2026
+ * VietinBank Chi nhánh Tây Tiền Giang · phiên bản 2.21.1 · 30/12/2026
  *
  * Script này GẮN VỚI file Google Sheet phân quyền (Tiện ích mở rộng → Apps Script), làm 2 việc:
  *   1. Menu quản trị + tự tick quyền theo vai trò ngay trong Sheet.
@@ -103,6 +103,7 @@ function onOpen() {
     .addItem('Cài đặt / cập nhật Điều hành 360° (I023, I024)', 'caiDatDieuHanh360')
     .addItem('Cài đặt / cập nhật Bản tin Chi bộ (I025)', 'caiDatBanTinChiBo')
     .addItem('Bản tin Chi bộ: tìm mã giọng Vbee', 'cbtTimMaGiong')
+    .addItem('Bản tin Chi bộ: kiểm tra kết nối Vbee', 'cbtKiemTraVbee')
     .addItem('Kiểm tra dữ liệu', 'kiemTraDuLieu')
     .addItem('Làm mới dữ liệu cho ứng dụng', 'lamMoiBoNhoDem')
     .addToUi();
@@ -393,6 +394,7 @@ function doGet() { return json_({ ok: true, service: 'ttg-inside' }); }
 function doPost(e) {
   let body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ error: 'bad_request' }); }
+  if (e && e.parameter && e.parameter.cbt === 'vbee') return cbtCallback_(e, body);   // Vbee gửi kết quả Batch
   if (body.action === 'ping') return json_({ ok: true, t: Date.now() }); // máy gọi khi mở trang đăng nhập để máy chủ "thức dậy" trước
   const t0 = Date.now(), rid = ridDau_(body);
   if (rid.res) return json_(rid.res);
@@ -8020,6 +8022,7 @@ const CBT_CAUHINH_BAN_DAU = [
   ['SO_SLIDE_TOI_DA', '30', 'Số slide tối đa một bản tin'],
   ['VBEE_BITRATE', '128', 'Chất lượng mp3: 64 hoặc 128 kbps'],
   ['VAI_TRO_QUAN_TRI', 'Quản trị hệ thống', 'Vai trò xem, sửa mọi chi bộ'],
+  ['VBEE_CHE_DO', 'tu_dong', 'tu_dong (thử Realtime → Batch → API cũ, nhớ chế độ chạy được) | sync | async | legacy'],
   ['HEYGEN_BAT', 'FALSE', 'Giai đoạn 2: MC ảo HeyGen (cần HEYGEN_API_KEY trong Thuộc tính tập lệnh)']
 ];
 const CBT_GIONG_BAN_DAU = [
@@ -8046,7 +8049,7 @@ function cbtCfg_() {
     .map(r => ({ ten: String(r[0]).trim(), ma: String(r[1]).trim(), gt: String(r[2]).trim(), toc: Math.min(1.9, Math.max(0.25, +String(r[3]).replace(',', '.') || 1)), macDinh: /^true$/i.test(r[4]) }));
   const cfg = { dangBo: kv.DANG_BO || '', aiBat: !/^false$/i.test(kv.AI_BAT || 'TRUE'), model: kv.MODEL_BT || '', nhanAi: kv.NHAN_AI || 'Giọng đọc được tạo bằng AI',
     giayThem: Math.max(0, +String(kv.GIAY_THEM || '0.8').replace(',', '.') || 0.8), maxKyTu: +kv.SO_KY_TU_TOI_DA || 60000, maxSlide: +kv.SO_SLIDE_TOI_DA || 30,
-    bitrate: +kv.VBEE_BITRATE === 64 ? 64 : 128, vtQT: String(kv.VAI_TRO_QUAN_TRI || 'Quản trị hệ thống').split(',').map(s => s.trim()).filter(Boolean),
+    bitrate: +kv.VBEE_BITRATE === 64 ? 64 : 128, cheDo: /^(sync|async|legacy)$/.test(kv.VBEE_CHE_DO || '') ? kv.VBEE_CHE_DO : 'tu_dong', vtQT: String(kv.VAI_TRO_QUAN_TRI || 'Quản trị hệ thống').split(',').map(s => s.trim()).filter(Boolean),
     heygen: /^true$/i.test(kv.HEYGEN_BAT || ''), chiBo: cb, thanhVien: tv, giong: gi };
   try { c.put('cbt_cfg', JSON.stringify(cfg), 300); } catch (e) {}
   return cfg;
@@ -8107,6 +8110,7 @@ function apiCbtLuu_(b) {
     const now = cbtNow_(), ai = g.user.hoTen + ' (' + g.user.id + ')';
     if (!da.ma) {
       da.ma = 'BT-' + Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmmss');
+      if (cbtTim_(da.ma)) da.ma += '-' + Math.random().toString(36).slice(2, 5).toUpperCase();   // trùng giây
       const dir = cbtSub_(cbtSub_(cbtRoot_(), da.cb), da.ma);
       da.tao = now; da.nguoiTao = ai; da.tt = da.tt || 'nhap';
       const f = dir.createFile(Utilities.newBlob(JSON.stringify(da), 'application/json', 'du_an.json'));
@@ -8227,6 +8231,21 @@ function cbtCatDoan_(text, max) {
   return out.filter(x => /[\p{L}\p{N}]/u.test(x));
 }
 /** Gọi Vbee chế độ sync cho 1 đoạn ≤ 300 ký tự; thử lại khi quá tải */
+/* ---- Vbee: 3 chế độ, tự chọn ----
+   sync   : Realtime API (POST api.vbee.vn/v1/tts, mode sync) – ≤ 300 ký tự/lần, chỉ 5 giọng, trả mp3 ngay.
+   async  : Batch API (cùng địa chỉ, mode async + webhookUrl) – cả slide 1 lần, mọi giọng; Vbee gọi lại web app.
+   legacy : Create speech cũ (POST vbee.vn/api/v1/tts, response_type indirect + callback_url), tra trạng thái GET vbee.vn/api/v1/tts/{id}.
+   VBEE_CHE_DO (BT_CauHinh) = tu_dong | sync | async | legacy. tu_dong: thử lần lượt, nhớ chế độ chạy được ở CBT_VBEE_OK. */
+const CBT_CHE_DO = ['sync', 'async', 'legacy'];
+function cbtVbeeLoi_(code, txt, voice, che) {
+  let msg = String(txt || '').slice(0, 400), ma = '';
+  try { const j = JSON.parse(txt); ma = (j.error && j.error.code) || j.error_code || ''; msg = (j.error && j.error.message) || j.error_message || msg; } catch (e) {}
+  if (code === 401 || ma === 'UNAUTHORIZED') return { error: 'vbee_key', message: 'Vbee từ chối khóa (401): kiểm tra VBEE_APP_ID, VBEE_TOKEN, hạn dùng của ứng dụng trên studio.vbee.vn/apps.' };
+  if (/not supported in user package|package/i.test(msg)) return { error: 'vbee_goi', message: 'Gói Vbee của tài khoản không hỗ trợ chế độ ' + che + ' (' + msg + ').' };
+  if (/credit|insufficient|balance|không đủ/i.test(msg)) return { error: 'vbee_credit', message: 'Tài khoản Vbee API đã hết ký tự/credit: ' + msg };
+  if (/voice/i.test(msg)) return { error: 'vbee_voice', message: 'Mã giọng "' + voice + '" không dùng được ở chế độ ' + che + ': ' + msg };
+  return { error: 'vbee_err', message: 'Vbee báo lỗi ' + code + (ma ? ' ' + ma : '') + ' (' + che + '): ' + msg };
+}
 function cbtVbee1_(k, text, voice, speed, bitrate) {
   const body = { text, voiceCode: voice, outputFormat: 'mp3', bitrate: bitrate || 128, speed: speed || 1, mode: 'sync' };
   for (let a = 0; a < 4; a++) {
@@ -8235,17 +8254,105 @@ function cbtVbee1_(k, text, voice, speed, bitrate) {
     catch (e) { if (a < 3) { Utilities.sleep(1000); continue; } return { error: 'vbee_net', message: 'Không kết nối được Vbee: ' + e.message }; }
     const code = r.getResponseCode(), h = r.getHeaders(), ct = String(h['Content-Type'] || h['content-type'] || '');
     if (code === 200 && !/json|text/i.test(ct)) return { bytes: r.getContent() };
-    let msg = r.getContentText().slice(0, 400), ma = '';
-    try { const j = JSON.parse(r.getContentText()); ma = (j.error && j.error.code) || j.error_code || ''; msg = (j.error && j.error.message) || j.error_message || msg; } catch (e) {}
-    if ((code === 429 || ma === 'TTS_CCR_MAX_LIMIT_REACHED' || code >= 500) && a < 3) { Utilities.sleep(1200 * (a + 1)); continue; }
-    if (code === 401) return { error: 'vbee_key', message: 'Vbee từ chối khóa (401): kiểm tra VBEE_APP_ID, VBEE_TOKEN, hạn dùng của ứng dụng trên studio.vbee.vn/apps.' };
-    if (/credit/i.test(msg)) return { error: 'vbee_credit', message: 'Tài khoản Vbee API đã hết ký tự/credit: ' + msg };
-    if (/voice/i.test(msg)) return { error: 'vbee_voice', message: 'Mã giọng "' + voice + '" không dùng được qua API: ' + msg };
-    return { error: 'vbee_err', message: 'Vbee báo lỗi ' + code + (ma ? ' ' + ma : '') + ': ' + msg };
+    const txt = r.getContentText();
+    if ((code === 429 || /TTS_CCR_MAX_LIMIT_REACHED/.test(txt) || code >= 500) && a < 3) { Utilities.sleep(1200 * (a + 1)); continue; }
+    return cbtVbeeLoi_(code, txt, voice, 'Realtime (sync)');
   }
   return { error: 'vbee_busy', message: 'Vbee đang quá tải, thử lại sau.' };
 }
-/** Tạo giọng đọc cho 1 slide: lưu từng đoạn mp3 vào thư mục bản tin, trả về base64 để trình duyệt ghép video */
+/** Địa chỉ web app để Vbee gọi lại (máy gửi API_URL; lưu lại để menu kiểm tra dùng) */
+function cbtCbUrl_(b) {
+  const p = PropertiesService.getScriptProperties(), u = String((b && b.cb) || '').trim();
+  if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(u)) { if (p.getProperty('CBT_WEBAPP_URL') !== u) p.setProperty('CBT_WEBAPP_URL', u); }
+  const base = p.getProperty('CBT_WEBAPP_URL') || (() => { try { return ScriptApp.getService().getUrl(); } catch (e) { return ''; } })();
+  if (!base) return '';
+  let key = p.getProperty('CBT_CB_KEY'); if (!key) { key = Utilities.getUuid().replace(/-/g, ''); p.setProperty('CBT_CB_KEY', key); }
+  return base + '?cbt=vbee&k=' + key;
+}
+/** Gửi yêu cầu bất đồng bộ (async | legacy), trả request id */
+function cbtVbeeGui_(k, che, text, voice, speed, bitrate, cb) {
+  if (!cb) return { error: 'vbee_cb', message: 'Chưa có địa chỉ web app để Vbee gửi kết quả (mở ứng dụng bản mới rồi thử lại).' };
+  const url = che === 'legacy' ? 'https://vbee.vn/api/v1/tts' : 'https://api.vbee.vn/v1/tts';
+  const body = che === 'legacy'
+    ? { app_id: k.appId, response_type: 'indirect', callback_url: cb, input_text: text, voice_code: voice, audio_type: 'mp3', bitrate: bitrate || 128, speed_rate: Math.round((speed || 1) * 10) / 10 }
+    : { text, voiceCode: voice, outputFormat: 'mp3', bitrate: bitrate || 128, speed: speed || 1, mode: 'async', webhookUrl: cb };
+  for (let a = 0; a < 3; a++) {
+    let r; try { r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + k.token, 'App-Id': k.appId }, payload: JSON.stringify(body) }); }
+    catch (e) { if (a < 2) { Utilities.sleep(1000); continue; } return { error: 'vbee_net', message: 'Không kết nối được Vbee: ' + e.message }; }
+    const code = r.getResponseCode(), txt = r.getContentText(); let j = {}; try { j = JSON.parse(txt); } catch (e) {}
+    const res = j.result || j, id = res.request_id || res.requestId || j.requestId || '';
+    if (code < 300 && id && j.status !== 0) return { req: String(id) };
+    if ((code === 429 || code >= 500) && a < 2) { Utilities.sleep(1500 * (a + 1)); continue; }
+    return cbtVbeeLoi_(code, txt, voice, che === 'legacy' ? 'Create speech (cũ)' : 'Batch (async)');
+  }
+  return { error: 'vbee_busy', message: 'Vbee đang quá tải, thử lại sau.' };
+}
+function cbtTam_() { return cbtSub_(cbtRoot_(), '_tam_vbee'); }
+/** Vbee gọi lại web app: tải ngay file (link hết hạn sau 3 phút) vào thư mục tạm */
+function cbtCallback_(e, body) {
+  const p = PropertiesService.getScriptProperties();
+  if (!e.parameter.k || e.parameter.k !== p.getProperty('CBT_CB_KEY')) return ContentService.createTextOutput('forbidden');
+  const id = String(body.request_id || body.requestId || (body.result && body.result.request_id) || '').replace(/[^\w-]/g, '').slice(0, 80);
+  if (!id) return ContentService.createTextOutput('no id');
+  const st = String(body.status || (body.result && body.result.status) || '').toUpperCase(), link = body.audio_link || body.audioLink || (body.result && body.result.audio_link) || '';
+  const c = CacheService.getScriptCache();
+  try {
+    if (st === 'SUCCESS' && /^https:\/\//.test(link)) {
+      const r = UrlFetchApp.fetch(link, { muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) { const f = cbtTam_().createFile(Utilities.newBlob(r.getContent(), 'audio/mpeg', 'vbee_' + id + '.mp3')); c.put('cbtcb_' + id, JSON.stringify({ st: 'SUCCESS', f: f.getId() }), 21600); }
+      else c.put('cbtcb_' + id, JSON.stringify({ st: 'LINK', link }), 170);
+    } else if (st) c.put('cbtcb_' + id, JSON.stringify({ st, msg: String(body.error_message || body.message || '').slice(0, 300) }), 21600);
+  } catch (err) { console.warn('cbtCallback_ ' + err); }
+  return ContentService.createTextOutput('ok');
+}
+/** Chờ kết quả: xem bộ nhớ đệm do callback ghi, tra GET (legacy) để lấy link mới */
+function cbtCho_(k, che, id, maxMs) {
+  const c = CacheService.getScriptCache(), t0 = Date.now(); let n = 0;
+  while (Date.now() - t0 < maxMs) {
+    const h = c.get('cbtcb_' + id);
+    if (h) { const x = JSON.parse(h);
+      if (x.st === 'SUCCESS' && x.f) { try { const f = DriveApp.getFileById(x.f), bytes = f.getBlob().getBytes(); try { f.setTrashed(true); } catch (e) {} c.remove('cbtcb_' + id); return { bytes }; } catch (e) {} }
+      if (x.st === 'LINK') { const r = UrlFetchApp.fetch(x.link, { muteHttpExceptions: true }); if (r.getResponseCode() === 200) return { bytes: r.getContent() }; }
+      if (x.st === 'FAILURE' || x.st === 'FAILED' || x.st === 'ERROR') return { error: 'vbee_that_bai', message: 'Vbee báo tạo giọng thất bại' + (x.msg ? ': ' + x.msg : '') + '.' };
+    }
+    if (n % 3 === 1) {   // tra trực tiếp (đường tra cứu của API cũ; API mới thử cùng dạng)
+      const urls = che === 'legacy' ? ['https://vbee.vn/api/v1/tts/' + id] : ['https://api.vbee.vn/v1/tts/' + id, 'https://vbee.vn/api/v1/tts/' + id];
+      for (const u of urls) { try { const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + k.token, 'App-Id': k.appId } });
+        if (r.getResponseCode() !== 200) continue; const j = JSON.parse(r.getContentText()), res = j.result || j, st = String(res.status || '').toUpperCase(), link = res.audio_link || res.audioLink;
+        if (st === 'SUCCESS' && link) { const a = UrlFetchApp.fetch(link, { muteHttpExceptions: true }); if (a.getResponseCode() === 200) return { bytes: a.getContent() }; }
+        if (/FAIL/.test(st)) return { error: 'vbee_that_bai', message: 'Vbee báo tạo giọng thất bại.' };
+      } catch (e) {} }
+    }
+    n++; Utilities.sleep(2500);
+  }
+  return { error: 'vbee_cho', message: 'Vbee đang xử lý lâu. Bấm tạo giọng đọc lại sau 1–2 phút (không tốn thêm ký tự).' };
+}
+/** Tạo giọng cho 1 đoạn văn: trả {parts:[{bytes,text}], che} */
+function cbtVbeeTao_(k, text, voice, speed, bitrate, ctx) {
+  const p = PropertiesService.getScriptProperties(), c = CacheService.getScriptCache(), cfg = cbtCfg_();
+  const muon = cfg.cheDo || 'tu_dong', ok = p.getProperty('CBT_VBEE_OK');
+  const thu = muon !== 'tu_dong' ? [muon] : (ok ? [ok].concat(CBT_CHE_DO.filter(x => x !== ok)) : CBT_CHE_DO.slice());
+  const khoa = ctx.resume ? 'cbtreq_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, ctx.resume + '|' + text + '|' + voice + '|' + speed)) : '';
+  if (khoa) { const h = c.get(khoa); if (h) { const x = JSON.parse(h), r = cbtCho_(k, x.che, x.req, ctx.cho || 150000);
+    if (!r.error) { c.remove(khoa); return { parts: [{ bytes: r.bytes, text }], che: x.che }; } if (r.error === 'vbee_cho') return r; c.remove(khoa); } }
+  let loiCuoi = null;
+  for (const che of thu) {
+    if (che === 'sync') {
+      const doan = cbtCatDoan_(text, 290), parts = []; let r = null;
+      for (const d of doan) { r = cbtVbee1_(k, d, voice, speed, bitrate); if (r.error) break; parts.push({ bytes: r.bytes, text: d }); }
+      if (r && !r.error) { if (ok !== che) p.setProperty('CBT_VBEE_OK', che); return { parts, che }; }
+      loiCuoi = r; if (muon === 'tu_dong' && /vbee_(goi|voice|err)/.test(r.error)) continue; return r;
+    }
+    const s = cbtVbeeGui_(k, che, text, voice, speed, bitrate, ctx.cb);
+    if (s.error) { loiCuoi = s; if (muon === 'tu_dong' && /vbee_(goi|voice|err)/.test(s.error)) continue; return s; }
+    if (khoa) c.put(khoa, JSON.stringify({ che, req: s.req }), 21600);
+    const r = cbtCho_(k, che, s.req, ctx.cho || 150000);
+    if (!r.error) { if (khoa) c.remove(khoa); if (ok !== che) p.setProperty('CBT_VBEE_OK', che); return { parts: [{ bytes: r.bytes, text }], che }; }
+    return r;
+  }
+  return loiCuoi || { error: 'vbee_err', message: 'Không tạo được giọng đọc.' };
+}
+/** Tạo giọng đọc cho 1 slide: lưu mp3 vào thư mục bản tin, trả về base64 để trình duyệt ghép video */
 function apiCbtTts_(b) {
   const g = cbtGuard_(b); if (g.error) return g;
   const t = cbtTim_(String(b.ma || '')); if (!t) return { error: 'not_found', message: 'Lưu bản tin trước khi tạo giọng đọc.' };
@@ -8253,18 +8360,18 @@ function apiCbtTts_(b) {
   const k = cbtVbeeKey_(); if (k.error) return k;
   const voice = String(b.giong || '').trim(); if (!/^[\w.-]{3,80}$/.test(voice)) return { error: 'invalid', message: 'Chưa chọn giọng đọc hoặc giọng chưa có mã Vbee (BT_Giong).' };
   const sid = String(b.sid || '').replace(/[^\w-]/g, '').slice(0, 40); if (!sid) return { error: 'invalid', message: 'Thiếu mã slide.' };
-  const doan = cbtCatDoan_(b.text, 290); if (!doan.length) return { ok: true, sid, files: [], b64: [], kyTu: 0 };
+  const text = String(b.text || '').replace(/[ \t]+/g, ' ').trim().slice(0, 20000);
+  if (!/[\p{L}\p{N}]/u.test(text)) return { ok: true, sid, files: [], b64: [], texts: [], kyTu: 0 };
   const speed = Math.min(1.9, Math.max(0.25, +b.toc || 1)), dir = DriveApp.getFolderById(t.r[CBT_DC.DIR]);
-  // xóa âm thanh cũ của slide
+  const r = cbtVbeeTao_(k, text, voice, speed, g.cfg.bitrate, { cb: cbtCbUrl_(b), resume: t.r[CBT_DC.MA] + '|' + sid });
+  if (r.error) { cbtLog_(g, t.r[CBT_DC.MA], 'Lỗi Vbee', 'Slide ' + sid + ' · ' + voice + ' · ' + r.message); return r; }
+  // tạo xong mới xóa âm thanh cũ của slide
   const it = dir.searchFiles("title contains 'am_" + sid + "_' and trashed = false"); while (it.hasNext()) { try { it.next().setTrashed(true); } catch (e) {} }
-  const files = [], b64 = []; let kyTu = 0;
-  for (let i = 0; i < doan.length; i++) {
-    const r = cbtVbee1_(k, doan[i], voice, speed, g.cfg.bitrate); if (r.error) return Object.assign(r, { doan: i + 1, tongDoan: doan.length });
-    const f = dir.createFile(Utilities.newBlob(r.bytes, 'audio/mpeg', 'am_' + sid + '_' + String(i + 1).padStart(2, '0') + '.mp3'));
-    files.push(f.getId()); b64.push(Utilities.base64Encode(r.bytes)); kyTu += doan[i].length;
-  }
+  const files = [], b64 = [], texts = []; let kyTu = 0;
+  r.parts.forEach((x, i) => { const f = dir.createFile(Utilities.newBlob(x.bytes, 'audio/mpeg', 'am_' + sid + '_' + String(i + 1).padStart(2, '0') + '.mp3'));
+    files.push(f.getId()); b64.push(Utilities.base64Encode(x.bytes)); texts.push(x.text); kyTu += x.text.length; });
   try { const c = t.sh.getRange(t.row, CBT_DC.KYTU + 1); c.setValue((+c.getValue() || 0) + kyTu); } catch (e) {}
-  return { ok: true, sid, files, b64, kyTu, doan: doan.length };
+  return { ok: true, sid, files, b64, texts, kyTu, doan: files.length, che: r.che };
 }
 /** Tải lại âm thanh đã tạo (khi mở bản tin trên máy khác) */
 function apiCbtAm_(b) {
@@ -8284,10 +8391,11 @@ function apiCbtNghe_(b) {
   if (!/^[\w.-]{3,80}$/.test(voice)) return { error: 'invalid', message: 'Giọng này chưa có mã Vbee (BT_Giong).' };
   const root = cbtRoot_(), name = 'nghe_' + voice + '_' + speed + '.mp3', it = root.getFilesByName(name);
   if (it.hasNext()) return { ok: true, b64: Utilities.base64Encode(it.next().getBlob().getBytes()) };
-  const r = cbtVbee1_(k, 'Kính chào các đồng chí. Đây là giọng đọc thử của chương trình Bản tin Chi bộ, ' + (g.cfg.dangBo || 'Đảng bộ chi nhánh') + '.', voice, speed, 64);
-  if (r.error) return r;
-  root.createFile(Utilities.newBlob(r.bytes, 'audio/mpeg', name));
-  return { ok: true, b64: Utilities.base64Encode(r.bytes) };
+  const r = cbtVbeeTao_(k, 'Kính chào các đồng chí. Đây là giọng đọc thử của chương trình Bản tin Chi bộ, ' + (g.cfg.dangBo || 'Đảng bộ chi nhánh') + '.', voice, speed, 64, { cb: cbtCbUrl_(b), resume: 'nghe', cho: 90000 });
+  if (r.error) { cbtLog_(g, '', 'Lỗi Vbee (nghe thử)', voice + ' · ' + r.message); return r; }
+  const bytes = [].concat.apply([], r.parts.map(x => x.bytes));
+  root.createFile(Utilities.newBlob(bytes, 'audio/mpeg', name));
+  return { ok: true, b64: Utilities.base64Encode(bytes), che: r.che };
 }
 
 /* ---------------- Cài đặt (menu) ---------------- */
@@ -8350,4 +8458,24 @@ function cbtTimMaGiong() {
   });
   ui.alert('Tìm mã giọng Vbee', (kq.length ? kq.slice(0, 40).join('\n') : 'Không tìm thấy giọng phù hợp.') + (loi.length ? '\n\n(' + loi.join('; ') + ')' : '') +
     '\n\nChép mã (cột 2) vào sheet BT_Giong. Không thấy giọng cần tìm: hỏi Vbee mã giọng dùng cho API.', ui.ButtonSet.OK);
+}
+/** Menu: kiểm tra kết nối Vbee ở cả 3 chế độ (tốn khoảng 70 ký tự), không hiện token */
+function cbtKiemTraVbee() {
+  const ui = SpreadsheetApp.getUi(), k = cbtVbeeKey_(), p = PropertiesService.getScriptProperties();
+  if (k.error) { ui.alert('Kiểm tra Vbee', k.message, ui.ButtonSet.OK); return; }
+  const out = ['VBEE_APP_ID: ' + k.appId.length + ' ký tự · VBEE_TOKEN: ' + k.token.length + ' ký tự' + (/^bearer\s/i.test(k.token) ? ' (CÓ CHỮ "Bearer" – xóa đi)' : '')];
+  let cfg; try { cfg = cbtCfg_(); } catch (e) { ui.alert('Kiểm tra Vbee', e.message, ui.ButtonSet.OK); return; }
+  const giong = (cfg.giong.find(x => x.macDinh && x.ma) || cfg.giong.find(x => x.ma) || { ma: 'hn_female_ngochuyen_full_48k-fhg', ten: 'Ngọc Huyền' });
+  const cb = cbtCbUrl_({}); out.push('Giọng thử: ' + giong.ten + ' (' + giong.ma + ')', 'Địa chỉ nhận kết quả: ' + (cb ? cb.split('?')[0] : 'CHƯA CÓ – mở ứng dụng TTG Inside bản 2.21.1 và bấm tạo giọng 1 lần'), '');
+  const ok = [];
+  CBT_CHE_DO.forEach(che => {
+    const t0 = Date.now(); let r;
+    if (che === 'sync') r = cbtVbee1_(k, 'Kính chào các đồng chí.', giong.ma, 1, 64);
+    else { const s = cbtVbeeGui_(k, che, 'Kính chào các đồng chí.', giong.ma, 1, 64, cb); r = s.error ? s : cbtCho_(k, che, s.req, 60000); if (!s.error && r.error) r.message += ' (mã yêu cầu ' + s.req + ')'; }
+    const ten = { sync: 'Realtime (sync)', async: 'Batch (async)', legacy: 'API cũ (legacy)' }[che];
+    if (r.error) out.push('✗ ' + ten + ': ' + r.message); else { ok.push(che); out.push('✓ ' + ten + ': được, ' + r.bytes.length + ' byte, ' + Math.round((Date.now() - t0) / 100) / 10 + ' giây'); }
+  });
+  if (ok.length) { p.setProperty('CBT_VBEE_OK', ok[0]); out.push('', 'Chương trình sẽ dùng: ' + ok[0] + (ok.includes('sync') ? '' : ' (giọng Huỳnh VOV, Thu Huyền chỉ dùng được ở Batch/API cũ)') + '.'); }
+  else out.push('', 'Chưa chế độ nào chạy được: gửi nội dung này cho hỗ trợ Vbee để kiểm tra gói API.');
+  ui.alert('Kiểm tra Vbee', out.join('\n'), ui.ButtonSet.OK);
 }

@@ -27,6 +27,13 @@ Phiên bản 2.8.1 – 05/12/2026: Tra cứu hóa đơn nhận file ZIP, mở tr
 
 
 
+## v2.21.1 · 30/12/2026 – Bản tin Chi bộ: Vbee tự chọn chế độ hợp với gói
+- Sửa lỗi "400 BAD_REQUEST: This feature is not supported in user package": gói Vbee không có Realtime API thì chương trình tự chuyển sang **Batch API** (mode async, cả slide 1 lần, dùng được mọi giọng kể cả Huỳnh VOV, Thu Huyền Tin Tức), rồi tới **API cũ** (Create speech). Chế độ chạy được được ghi nhớ (thuộc tính CBT_VBEE_OK); muốn cố định thì đặt VBEE_CHE_DO ở BT_CauHinh.
+- Vbee gửi kết quả Batch về chính web app (`doPost?cbt=vbee&k=<khóa ngẫu nhiên>`); máy chủ tải ngay file mp3 (link Vbee hết hạn sau 3 phút) rồi trả cho máy. Vbee xử lý lâu: bấm tạo lại, không gửi trùng yêu cầu.
+- Âm thanh cũ chỉ bị thay khi đã tạo xong âm thanh mới. Lỗi Vbee ghi vào BT_NhatKy. Gặp lỗi gói/khóa/hết ký tự thì dừng ngay, không thử tiếp các slide còn lại.
+- Menu mới **Bản tin Chi bộ: kiểm tra kết nối Vbee**: thử cả 3 chế độ với 1 câu ngắn, báo chế độ nào dùng được (không hiện token).
+- Sửa: 2 bản tin tạo cùng 1 giây bị trùng mã.
+
 ## v2.21.0 · 29/12/2026 – Bản tin Chi bộ (I025), nhóm Công tác Đảng
 - Màn hình mới **Bản tin Chi bộ** cho 3 chi bộ, dùng tốt trên điện thoại và máy tính, 4 bước:
   1. Tải văn bản (.docx, .pdf có chữ, .txt hoặc dán nội dung), chọn loại: *Sinh hoạt chuyên đề* (lời đọc giữ nguyên văn, AI chỉ đặt tiêu đề, ý chính), *Bản tin sinh hoạt chi bộ*, *Báo cáo* (tổng kết, sơ kết, CX…); chọn mẫu *VietinBank* (NDTH: nền xanh, logo góc phải, Dải Hoa nở) hoặc *Đỏ – vàng*. Máy bỏ phần quốc hiệu, số, ngày, nơi nhận, chữ ký.

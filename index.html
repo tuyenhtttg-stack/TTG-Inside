@@ -3349,7 +3349,7 @@ boot();
 /* =====================================================================
    CẤU HÌNH — chỉnh tại đây khi triển khai
    ===================================================================== */
-const APP_VERSION='2.21.0 · 29/12/2026';
+const APP_VERSION='2.21.1 · 30/12/2026';
 // Tên bộ công cụ (song ngữ)
 const SUITE={vi:'Không Gian Số Nội Bộ',en:'TTG Inside'};
 
@@ -11787,13 +11787,13 @@ function cbtB3(){
    <div id="cbtTien" class="cbt-tien" hidden><div class="cbt-bar"><i></i></div><p class="hint"></p></div>
    <div class="cbt-xnb">${ro?'':`<button class="btn" id="cbtTao"${can.length?'':' disabled'}>${can.length?'Tạo giọng đọc '+can.length+' slide ('+kt.toLocaleString('vi-VN')+' ký tự Vbee)':'Đã đủ giọng đọc'}</button>`}
     <button class="btn ${can.length?'ghost':''}" id="cbtSang4"${da.slides.some(s=>s.am)?'':' disabled'}>Sang bước video →</button></div>
-   <p class="hint">Mỗi slide được cắt thành đoạn ≤ 290 ký tự gửi Vbee (giới hạn 300 ký tự/lần), ghép lại theo thứ tự. Máy tự kiểm tra từng file: giải mã được, thời lượng hợp với độ dài lời đọc; file bất thường được tạo lại 1 lần.</p></div>`;
+   <p class="hint">Chương trình tự chọn chế độ Vbee hợp với gói của tài khoản: Realtime (cắt đoạn ≤ 290 ký tự) hoặc Batch (cả slide 1 lần, dùng được mọi giọng). Máy tự kiểm tra từng file: giải mã được, thời lượng hợp với độ dài lời đọc; file bất thường được tạo lại 1 lần.</p></div>`;
   cbtBindTop();
   document.querySelectorAll('[data-nghe]').forEach(b=>b.onclick=()=>cbtNgheSlide(+b.dataset.nghe,b));
   if(ro){$('#cbtSang4').onclick=()=>cbtGo(4);return}
   $('#cbtGiong').onchange=e=>{da.giong=e.target.value;cbtB3()};
   $('#cbtToc').oninput=e=>{$('#cbtTocV').textContent=e.target.value+'x'};$('#cbtToc').onchange=e=>{da.toc=+e.target.value;cbtB3()};
-  $('#cbtNghe').onclick=async e=>{const b=e.target;tpUnlockAudio();b.disabled=true;b.textContent='Đang tải…';const r=await cbtApi('cbt_nghe',{giong:da.giong,toc:da.toc});b.disabled=false;b.textContent='Nghe thử giọng';
+  $('#cbtNghe').onclick=async e=>{const b=e.target;tpUnlockAudio();b.disabled=true;b.textContent='Đang tải…';const r=await cbtApi('cbt_nghe',{giong:da.giong,toc:da.toc,cb:API_URL});b.disabled=false;b.textContent='Nghe thử giọng';
     if(!r.ok){toast(r.message||'Chưa nghe thử được.');return}cbtPhat([r.b64])};
   $('#cbtTao').onclick=()=>cbtTaoGiong();
   $('#cbtSang4').onclick=()=>{if(can.length&&!confirm('Còn '+can.length+' slide chưa có giọng đọc mới. Vẫn sang bước video?'))return;cbtGo(4)};
@@ -11810,8 +11810,10 @@ async function cbtAmSlide(s){
   if(!s.am||!s.am.files||!s.am.files.length)return null;const k=s.am.files.join(',');
   if(CBT.am[s.id]&&CBT.am[s.id].k===k)return CBT.am[s.id];
   const r=await cbtApi('cbt_am',{ma:CBT.da.ma,files:s.am.files},120000);if(!r.ok)throw new Error(r.message||'Không tải được âm thanh slide.');
-  const bufs=await cbtGiai(r.b64);return CBT.am[s.id]={k,bufs,doan:cbtCatDoan(s.loiDoc,290)};
+  const bufs=await cbtGiai(r.b64);return CBT.am[s.id]={k,bufs,doan:cbtDoanAm(s.loiDoc,bufs.length)};
 }
+/** Lời đọc ứng với từng file: 1 file = cả slide (Batch), nhiều file = đoạn ≤ 290 ký tự (Realtime) */
+function cbtDoanAm(t,n){if(n<=1)return[String(t||'').trim()];const d=cbtCatDoan(t,290);return d.length===n?d:[String(t||'').trim()]}
 /** Kiểm tra file âm thanh "chuẩn": giải mã được, có tiếng, thời lượng hợp với số ký tự */
 function cbtKiemAm(bufs,doan,toc){const L=[];bufs.forEach((b,j)=>{const cps=(doan[j]||'').length/Math.max(b.duration,.01)*1/(toc||1);
   let pk=0;const d=b.getChannelData(0);for(let x=0;x<d.length;x+=97)pk=Math.max(pk,Math.abs(d[x]));
@@ -11823,15 +11825,15 @@ async function cbtTaoGiong(){
   try{
     for(const s of can){
       const giong=s.giong||da.giong,toc=s.toc||da.toc,idx=da.slides.indexOf(s)+1;
-      cbtTien(xong/tong,'Vbee đang tạo giọng đọc slide '+idx+'/'+da.slides.length+'…');
+      cbtTien(xong/tong,'Vbee đang tạo giọng đọc slide '+idx+'/'+da.slides.length+' (10–60 giây mỗi slide)…');
       let r,bufs,doan,L=[];
       for(let lan=0;lan<2;lan++){
-        r=await cbtApi('cbt_tts',{ma:da.ma,sid:s.id,text:s.loiDoc,giong,toc});
-        if(!r.ok)break;doan=cbtCatDoan(s.loiDoc,290);
+        r=await cbtApi('cbt_tts',{ma:da.ma,sid:s.id,text:s.loiDoc,giong,toc,cb:API_URL});
+        if(!r.ok)break;doan=r.texts&&r.texts.length===r.b64.length?r.texts:cbtDoanAm(s.loiDoc,r.b64.length);
         try{bufs=await cbtGiai(r.b64)}catch(e){L=['không giải mã được file Vbee'];bufs=null;continue}
         L=cbtKiemAm(bufs,doan,toc);if(!L.length)break;
       }
-      if(!r.ok){loi++;toast('Slide '+idx+': '+(r.message||r.error));if(/vbee_(off|key|credit)/.test(r.error))break;continue}
+      if(!r.ok){loi++;toast('Slide '+idx+': '+(r.message||r.error));if(/vbee_(off|key|credit|goi|cb|cho|busy|net)/.test(r.error))break;continue}
       if(!bufs){loi++;continue}
       const giay=bufs.reduce((t,x)=>t+x.duration,0);
       s.am={files:r.files,giay:Math.round(giay*10)/10,k:cbtKey(s,da),giong,toc,kyTu:r.kyTu,luc:cbtNgay()};if(L.length){s.am.canh=L.join('; ');canh++}else delete s.am.canh;
